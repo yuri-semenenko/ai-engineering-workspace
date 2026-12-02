@@ -75,11 +75,19 @@ split_hit() {
 # already reported.
 check_tokens() {
   local re="$1" group="$2" label="$3" lowercase_only="${4:-}" rest="$text"
-  local seen=' ' match token key prefix
+  local seen=' ' match token trail key prefix
   while [[ $rest =~ $re ]]; do
     match="${BASH_REMATCH[0]}"
     token="${BASH_REMATCH[$group]}"
-    rest="${rest#*"$match"}"
+    trail="${match:$(( ${#BASH_REMATCH[1]} + ${#token} ))}"
+    # Resume at the boundary that ended the match: it may also start the next
+    # token. A match that ended the line ends the scan, since an earlier copy
+    # of its text need not have matched.
+    if [ -n "$trail" ]; then
+      rest="$trail${rest#*"$match"}"
+    else
+      rest=''
+    fi
     case "$seen" in *" $token "*) continue ;; esac
     seen="$seen$token "
     key="${token##*/}"

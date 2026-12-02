@@ -75,6 +75,14 @@ put docs/settings.json '{"cwd": "C:\\Users\\<you>\\src"}'
 expect allowlisted-and-placeholders 0 ''
 
 new_repo
+put docs/branches.md 'git switch -c feat/proj-123/docs/http-2'
+expect branch-key-then-path 0 ''
+
+new_repo
+put docs/keys.md ' PROJ-1A-2 PROJ-1'
+expect key-copy-glued-then-line-end 0 ''
+
+new_repo
 put notes.md "see $key in the tracker"
 expect uppercase-key 1 "tracker key $key"
 
