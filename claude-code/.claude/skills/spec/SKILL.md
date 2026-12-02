@@ -6,7 +6,7 @@ argument-hint: "[feature or task to spec]"
 
 # Spec
 
-Pin down what "done" means before writing code. Even a five-line spec beats none: it forces the boundary question (what are we *not* doing?) and gives `/verify` something concrete to check against. This is the lightweight entry to the Define phase — reach for `/rfc` only when there are genuinely competing architectural options to weigh, and `/adr` for a decision already made.
+Pin down what "done" means before writing code. Even a five-line spec beats none: it forces the boundary question (what are we *not* doing?) and gives the final verification something concrete to check against. This is the lightweight entry to the Define phase — reach for `/rfc` only when there are genuinely competing architectural options to weigh, and `/adr` for a decision already made.
 
 ## Rationalizations
 
@@ -43,7 +43,7 @@ resolve it before coding; otherwise note the assumption and proceed.>
 - **Criteria must be falsifiable.** "Fast", "clean", "user-friendly" are not criteria. "P95 under 200ms", "keyboard-navigable" are.
 - **Non-goals are load-bearing.** They are the scope-discipline contract: the implementation touches only what the spec names.
 - **Surface assumptions explicitly** (per persona). An unstated assumption in a spec is a bug filed in advance.
-- **Hand off to verification.** When implementation ends, walk the acceptance criteria as the `/verify` checklist — each unchecked box is unfinished work, not a footnote.
+- **Hand off to verification.** When implementation ends, walk the acceptance criteria as the verification checklist — each unchecked box is unfinished work, not a footnote.
 
 ## Output
 
