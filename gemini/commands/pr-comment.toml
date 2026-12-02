@@ -12,7 +12,7 @@ Generate the body for a pull request from the current branch's changes.
    Mirror its sections exactly — do not invent a `## Summary` / `## Test plan`
    layout when the repo ships its own template.
 2. Inspect the change: `git diff --stat HEAD` plus the actual diff. Derive the
-   ticket from the branch name when it encodes one (e.g. `feat/DGX-191-…` → DGX-191).
+   ticket from the branch name when it encodes one (e.g. `feat/PROJ-123-…` → PROJ-123).
 3. Fill each template section concisely: what changed and why; the ticket link
    (write `N/A` if none); concrete, runnable test steps. For UI work, add a
    placeholder line reminding the author to attach a recording/screenshot.
