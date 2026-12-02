@@ -96,9 +96,13 @@ of the Linux CI job, not an extra suite.
   [ADR-0002](adr/0002-commit-mirrors-instead-of-generating-at-install.md)).
 - **Every tool folder is standalone-portable.** `codex/`, `copilot/`, and
   `gemini/` must install from a copy of that folder alone, with no build step.
-- **Every `.sh` has a `.ps1` port.** Change one, change the other, and run the
-  Windows suite. Line endings are pinned by `.gitattributes`: `.sh` and
-  `scripts/hooks/*` are LF, `.ps1` is CRLF. Never commit mixed endings.
+- **Ported scripts change in pairs.** Where a `.sh` has a PowerShell port (a
+  sibling `.ps1`, `install.windows.ps1` for an installer, or a check inside
+  `test-windows.ps1`), change both and run the Windows suite. The other guards,
+  their fixture runners, the hooks, and the status line are bash-only by design
+  (see [ADR-0014](adr/0014-agents-md-is-the-repository-contract.md)). Line
+  endings are pinned by `.gitattributes`: `.sh` and `scripts/hooks/*` are LF,
+  `.ps1` is CRLF. Never commit mixed endings.
 - **A committed `model:` field names a tier alias** (`opus`, `sonnet`, `haiku`,
   or `inherit`), never a version slug
   ([ADR-0012](adr/0012-tier-labels-over-pinned-model-slugs.md)).
