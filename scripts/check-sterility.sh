@@ -5,10 +5,13 @@ set -euo pipefail
 # path. Sterility is otherwise enforced by review; these are the two shapes a
 # pattern can catch without flooding on standard identifiers.
 #
-#   Tracker key  an uppercase prefix, a hyphen, digits. Passes only when the
-#                prefix is in ALLOWED_PREFIXES. The same key after a branch
-#                type (feat/, fix/, ...) is checked in lowercase too.
-#   Home path    /Users/<name>, /home/<name>, or <drive>:\Users\<name>.
+#   Tracker key  a whole token: an uppercase prefix, a hyphen, digits, with no
+#                letter or digit on either side. Passes only when the prefix is
+#                in ALLOWED_PREFIXES. The same key after a branch type (feat/,
+#                fix/, ...) is checked in any case.
+#   Home path    /Users/<name>, /home/<name>, or <drive>:\Users\<name> with
+#                Users in any case, where <name> starts with a letter, digit,
+#                or underscore. A <you> or $USER placeholder passes.
 #
 #   scripts/check-sterility.sh            # tracked files in the work tree
 #   scripts/check-sterility.sh --cached   # the index; what pre-commit runs
@@ -31,9 +34,11 @@ esac
 ALLOWED_PREFIXES='ADR|CVE|CWE|GHSA|ISO|PEP|PROJ|RFC|SHA|UTF'
 ALLOWED_RE="^($ALLOWED_PREFIXES)\$"
 
-KEY_RE='[A-Z][0-9A-Z]{1,9}-[0-9]{1,6}'
+# The key is group 2: groups 1 and 3 keep a fragment such as the tail of a
+# mixed-case branch key from counting as a key of its own.
+KEY_RE='(^|[^0-9A-Za-z])([A-Z][0-9A-Z]{1,9}-[0-9]+)([^0-9A-Za-z]|$)'
 BRANCH_KEY_RE='(feat|feature|fix|bugfix|hotfix|chore|docs|refactor|test|ci|perf|build|release)/[A-Za-z][0-9A-Za-z]{1,9}-[0-9]{1,6}'
-HOME_RE='(^|[^A-Za-z0-9_.])/(Users|home)/[A-Za-z]|[A-Za-z]:[\\/]Users[\\/][A-Za-z]'
+HOME_RE='(^|[^A-Za-z0-9_.])/(Users|home)/[A-Za-z0-9_]|[A-Za-z]:[\\/][Uu][Ss][Ee][Rr][Ss][\\/][A-Za-z0-9_]'
 
 bad=0
 
@@ -61,14 +66,16 @@ split_hit() {
 }
 
 # Reports every token matching $1 in $text whose prefix is not allowed. $2 is
-# the label printed with it; a third argument skips keys with no lowercase
-# letter, which the uppercase pass has already reported.
+# the regex group that holds the token, $3 the label printed with it; a fourth
+# argument skips keys with no lowercase letter, which the uppercase pass has
+# already reported.
 check_tokens() {
-  local re="$1" label="$2" lowercase_only="${3:-}" rest="$text" seen=' '
-  local token key prefix
+  local re="$1" group="$2" label="$3" lowercase_only="${4:-}" rest="$text"
+  local seen=' ' match token key prefix
   while [[ $rest =~ $re ]]; do
-    token="${BASH_REMATCH[0]}"
-    rest="${rest#*"$token"}"
+    match="${BASH_REMATCH[0]}"
+    token="${BASH_REMATCH[$group]}"
+    rest="${rest#*"$match"}"
     case "$seen" in *" $token "*) continue ;; esac
     seen="$seen$token "
     key="${token##*/}"
@@ -83,14 +90,14 @@ hits="$(scan "$KEY_RE")"
 while IFS= read -r hit; do
   [ -n "$hit" ] || continue
   split_hit "$hit"
-  check_tokens "$KEY_RE" "tracker key"
+  check_tokens "$KEY_RE" 2 "tracker key"
 done <<< "$hits"
 
 hits="$(scan "$BRANCH_KEY_RE")"
 while IFS= read -r hit; do
   [ -n "$hit" ] || continue
   split_hit "$hit"
-  check_tokens "$BRANCH_KEY_RE" "tracker key in a branch name" lowercase-only
+  check_tokens "$BRANCH_KEY_RE" 0 "tracker key in a branch name" lowercase-only
 done <<< "$hits"
 
 hits="$(scan "$HOME_RE")"

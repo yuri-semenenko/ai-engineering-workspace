@@ -30,13 +30,15 @@ siblings appear more than a hundred times, alongside `UTF-8`, `SHA-256`, and the
 `scripts/check-sterility.sh` fails when tracked text contains a tracker key or a
 home-directory path, and passes standard identifiers through a fixed allowlist:
 
-1. **A tracker key** is an uppercase prefix, a hyphen, and digits. It passes
-   only when the prefix is on the allowlist: public identifier schemes plus the
-   kit's placeholder (`ADR`, `CVE`, `CWE`, `GHSA`, `ISO`, `PEP`, `PROJ`, `RFC`,
-   `SHA`, `UTF`). The same key after a branch type (`feat/`, `fix/`, and the
-   like) is checked in any case.
+1. **A tracker key** is a whole token: an uppercase prefix, a hyphen, and
+   digits, with no letter or digit on either side. It passes only when the
+   prefix is on the allowlist: public identifier schemes plus the kit's
+   placeholder (`ADR`, `CVE`, `CWE`, `GHSA`, `ISO`, `PEP`, `PROJ`, `RFC`, `SHA`,
+   `UTF`). The same key after a branch type (`feat/`, `fix/`, and the like) is
+   checked in any case, so a mixed-case placeholder passes as a whole.
 2. **A home-directory path** is `/Users/<name>`, `/home/<name>`, or
-   `<drive>:\Users\<name>`.
+   `<drive>:\Users\<name>` with `Users` in any case, where the name starts with
+   a letter, digit, or underscore. A `<you>` or `$USER` placeholder passes.
 3. **The allowlist lives in the script and grows only by public schemes.** A
    tracker project's prefix never goes on it; the fix for a real key is the
    placeholder.
@@ -71,7 +73,8 @@ home-directory path, and passes standard identifiers through a fixed allowlist:
   history are out of its reach.
 - A new public scheme with the key shape fails until its prefix is allowlisted.
   The failure names the token and the fix.
-- A real key whose prefix happens to be on the allowlist passes.
+- A real key whose prefix happens to be on the allowlist passes, and so does
+  one glued to a letter or digit, which is not a whole token.
 - The pre-commit hook is opt-in, so CI is the only gate for anyone who skips it.
 
 ### Neutral

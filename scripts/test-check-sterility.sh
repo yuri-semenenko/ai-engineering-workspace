@@ -63,13 +63,17 @@ lower_key="$(printf '%s-%s' abc 42)"
 
 new_repo
 put docs/standards.md 'ADR-0011, UTF-8, SHA-256, ISO-8601, CVE-2024-1234, RFC-9110, PROJ-123'
-put docs/branches.md 'feat/PROJ-123-x and feat/proj-123-x'
-put docs/paths.md 'https://example.com/home/alice, /Users/<you>, C:\Users\<you>'
+put docs/branches.md 'feat/PROJ-123-x, feat/proj-123-x, and feat/pROJ-123-example'
+put docs/paths.md 'https://example.com/home/alice, /Users/<you>, C:\Users\<you>, C:\users\<you>, /home/$USER/src'
 expect allowlisted-and-placeholders 0 ''
 
 new_repo
 put notes.md "see $key in the tracker"
 expect uppercase-key 1 "tracker key $key"
+
+new_repo
+put notes.md "$key opens the line"
+expect key-at-line-start 1 "tracker key $key"
 
 new_repo
 put notes.md "git switch -c feat/$lower_key-thing"
@@ -91,8 +95,16 @@ put notes.md "$(printf 'cd /%s/%s/src' home alice)"
 expect linux-home 1 'home-directory path'
 
 new_repo
+put notes.md "$(printf 'cd /%s/%s/src' home _example)"
+expect linux-home-underscore 1 'home-directory path'
+
+new_repo
 put notes.md "$(printf 'cd %s:\\%s\\%s\\src' C Users alice)"
 expect windows-home 1 'home-directory path'
+
+new_repo
+put notes.md "$(printf 'cd %s:\\%s\\%s\\src' C users example)"
+expect windows-home-lowercase 1 'home-directory path'
 
 new_repo
 printf 'see %s\n' "$key" > "$repo/untracked.md"
