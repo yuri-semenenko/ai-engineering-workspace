@@ -21,6 +21,9 @@ jobs:
       - name: Repository contract guard + its fixtures
         run: bash scripts/test-check-repository-contract.sh
 
+      - name: Sterility guard (tracker keys, home paths) + its fixtures
+        run: bash scripts/test-check-sterility.sh
+
       - name: Shipped delivery links
         run: bash scripts/test-check-delivery-links.sh
 
@@ -124,7 +127,7 @@ jobs:
         shell: pwsh
         # The runner image provides bash and jq. The degraded-path checks hide
         # jq in an isolated Bash PATH, so every named check must actually run.
-        run: .\scripts\test-windows.ps1 -RequireChecks model-tier-fields,permission-rule-shapes,repository-contract,install-copilot-contract,hook-scripts,hook-scripts-without-jq,workflow-model-guard
+        run: .\scripts\test-windows.ps1 -RequireChecks model-tier-fields,permission-rule-shapes,repository-contract,sterility,install-copilot-contract,hook-scripts,hook-scripts-without-jq,workflow-model-guard
 
   # In a UTF-8 locale, BSD tr and grep stop at a byte that is not valid UTF-8;
   # the GNU tools on both legs above do not. So the Workflow guard's Latin-1 case
