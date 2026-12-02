@@ -22,7 +22,7 @@ one, not an edit here.
 | [0008](./0008-research-skill.md) | A `research` skill across all four tools for evidence-backed technical decisions | Accepted |
 | [0009](./0009-migration-plan-skill.md) | A `migration-plan` skill across all four tools for safe incremental migrations | Accepted |
 | [0010](./0010-tiered-delegation-in-skills.md) | Operationalize tiered delegation inside the skills: cheap subagents gather, the main loop judges | Accepted |
-| [0011](./0011-declared-review-orchestration.md) | Declared, repeatable gather/judge sequence for the review skills (`pr-classify`, `pr-recheck`) | Accepted |
+| [0011](./0011-declared-review-orchestration.md) | Declared, repeatable gather/judge sequence for the review skills (`pr-review`, formerly `pr-classify`, and `pr-recheck`) | Accepted |
 | [0012](./0012-tier-labels-over-pinned-model-slugs.md) | Delegation policy is tier labels plus named workflows; tier aliases may be committed, version slugs may not | Accepted |
 | [0013](./0013-claude-review-agent.md) | Claude Code ships one tier-keyed review agent; no gather agent, because the platform already has one | Accepted |
 | [0014](./0014-agents-md-is-the-repository-contract.md) | A repository's root `AGENTS.md` is the tool-agnostic repository contract; `CLAUDE.md` only imports it | Accepted |
