@@ -32,6 +32,7 @@ one, not an edit here.
 | [0018](./0018-workflow-guard-decodes-with-jq.md) | The `Workflow` guard decodes its event with `jq` and asks, naming the reason, whenever it cannot read the script that will run | Accepted |
 | [0019](./0019-handoff-key-is-repository-identity.md) | Handoff folders are keyed by the directory name plus a hash of the repository's `origin` (or main checkout path), and a write checks ownership before overwriting | Accepted; its unconditional ownership exemption superseded by [0020](./0020-handoff-ownership-on-every-write-resume-and-close.md) |
 | [0020](./0020-handoff-ownership-on-every-write-resume-and-close.md) | Handoff ownership is checked on every overwrite, with the resumed-or-written exemption only for a matching `Repo`, flagged on resume, and required before close deletes anything | Accepted |
+| [0021](./0021-sterility-guard.md) | A repository-only guard rejects tracker keys outside an allowlist of public schemes and home-directory paths in tracked text, in CI and the pre-commit hook | Accepted |
 
 For a standalone example of the format applied to a fictional decision, see
 [`examples/adr-sample.md`](../examples/adr-sample.md).

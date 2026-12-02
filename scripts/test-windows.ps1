@@ -437,6 +437,17 @@ Add-Check 'repository-contract' {
     Assert-That ($LASTEXITCODE -eq 0) "test-check-repository-contract.sh exited $LASTEXITCODE : $out"
 }
 
+Add-Check 'sterility' {
+    # ADR-0021 guard plus its fixtures. The pre-commit hook runs the guard under
+    # Git for Windows' bash, so run the same entrypoint here through bash.
+    if (-not (Get-Command bash -ErrorAction SilentlyContinue)) {
+        Skip-Check 'no bash on PATH (Git for Windows provides it)'
+    }
+    $test = ConvertTo-BashPath (Join-Path $RepoRoot 'scripts\test-check-sterility.sh')
+    $out = (& bash $test 2>&1 | Out-String).Trim()
+    Assert-That ($LASTEXITCODE -eq 0) "test-check-sterility.sh exited $LASTEXITCODE : $out"
+}
+
 # --- checks: sync / drift guard ---------------------------------------------
 
 foreach ($hostExe in $Hosts) {
