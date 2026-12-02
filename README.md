@@ -100,7 +100,7 @@ mirror goes stale:
 ```bash
 scripts/sync-codex-references.sh           # regenerate mirrors + validate codex skill structure
 scripts/sync-codex-references.sh --check    # CI/pre-commit: fail on drift
-git config core.hooksPath scripts/hooks     # enable the pre-commit drift guard once per clone
+git config core.hooksPath scripts/hooks     # enable the pre-commit drift and sterility guards once per clone
 ```
 
 Full design in [`docs/architecture.md`](docs/architecture.md), and the reasoning

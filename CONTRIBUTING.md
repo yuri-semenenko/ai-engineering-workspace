@@ -4,7 +4,7 @@ Thanks for your interest. This repo is a curated methodology kit, not a grab-bag
 
 ## Ground rules
 
-- **No personal or employer data, ever.** No real names (beyond the LICENSE author), emails, employer or client names, internal system names, private paths, tokens, transcripts, or caches. Examples must be fictional and generic. The `.gitignore` and the write-time secret-scan hook are backstops, not permission to be careless.
+- **No personal or employer data, ever.** No real names (beyond the LICENSE author), emails, employer or client names, internal system names, private paths, tokens, transcripts, or caches. Examples must be fictional and generic. The `.gitignore`, the write-time secret-scan hook, and `scripts/check-sterility.sh` (tracker keys and home-directory paths, [ADR-0021](./adr/0021-sterility-guard.md)) are backstops, not permission to be careless.
 - **Templates over specifics.** Anything project- or person-specific ships as a `*.template.md` with `{{PLACEHOLDERS}}` and how-to guidance, not as one person's filled-in config.
 - **Process, not codegen.** Skills encode *how a senior engineer works* (RFC, ADR, review discipline, simplicity ladder). "Write my feature for me" prompts are out of scope.
 
@@ -12,7 +12,7 @@ Thanks for your interest. This repo is a curated methodology kit, not a grab-bag
 
 ```bash
 scripts/create-persona.sh          # generate your own gitignored persona
-git config core.hooksPath scripts/hooks   # enable the drift-guard pre-commit hook (once per clone)
+git config core.hooksPath scripts/hooks   # enable the drift and sterility pre-commit guards (once per clone)
 ```
 
 ## The canon → mirror workflow

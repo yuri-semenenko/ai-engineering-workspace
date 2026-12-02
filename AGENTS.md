@@ -76,13 +76,14 @@ Verified against `.github/workflows/ci.yml`.
 | Drift guard (what pre-commit runs) | `scripts/sync-codex-references.sh --check` |
 | Repository contract guard | `scripts/check-repository-contract.sh` |
 | Contract guard plus its fixtures | `scripts/test-check-repository-contract.sh` |
+| Sterility guard plus its fixtures | `scripts/test-check-sterility.sh` |
 | Model-tier guard plus its fixtures | `scripts/test-check-model-tiers.sh` |
 | Workflow tier hook against its fixtures | `scripts/test-workflow-model-guard.sh` |
 | Installer outcome reporting | `scripts/test-installer-persona-outcomes.sh` |
 | Copilot workspace contract delivery | `scripts/test-copilot-workspace-contract.sh` |
 | Shell syntax | `bash -n` over every path from `git ls-files '*.sh'` |
 | Windows suite (ports and installers) | `pwsh scripts\test-windows.ps1` |
-| Enable the pre-commit drift guard | `git config core.hooksPath scripts/hooks` |
+| Enable the pre-commit guards (drift, sterility) | `git config core.hooksPath scripts/hooks` |
 
 There is no package manager, build step, or test runner: this repository ships
 Markdown, shell, and PowerShell. `test-windows.ps1` is the PowerShell counterpart
@@ -126,6 +127,8 @@ of the Linux CI job, not an extra suite.
   also signs ADRs as decider), no employer or client names, no private paths,
   tokens, transcripts, or machine-local state. Anything person- or
   project-specific ships as a `*.template.md` with `{{PLACEHOLDERS}}`.
+  `scripts/check-sterility.sh` catches tracker keys and home-directory paths
+  ([ADR-0021](adr/0021-sterility-guard.md)); everything else is review.
 - Small, logically-grouped commits. No `Co-Authored-By` trailers and no
   AI-attribution footers in commits, PR bodies, or review comments.
 - Process over codegen: a skill encodes how a senior engineer works, not "write
@@ -136,8 +139,9 @@ Full contribution rules in [`CONTRIBUTING.md`](CONTRIBUTING.md).
 ## Definition of done
 
 1. `scripts/sync-codex-references.sh --check` exits 0.
-2. `scripts/test-check-repository-contract.sh` exits 0 (it runs the guard against
-   the checkout first, then its fixtures).
+2. `scripts/test-check-repository-contract.sh` and
+   `scripts/test-check-sterility.sh` exit 0 (each runs its guard against the
+   checkout first, then its fixtures).
 3. `test-check-model-tiers.sh` if you touched committed config;
    `test-workflow-model-guard.sh` if you touched the Workflow hook;
    `test-installer-persona-outcomes.sh` and
