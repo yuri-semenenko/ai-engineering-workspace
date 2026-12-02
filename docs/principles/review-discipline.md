@@ -55,9 +55,9 @@ plainly along with what remains unverified. The failure mode this exists to
 prevent is the most common one in agent-assisted work: reporting done-and-checked
 when only the first half happened.
 
-The `verify` skill drives the affected flow end to end and observes behavior
-rather than trusting that tests and typecheck imply correctness. It is the
-runtime complement to the review skills.
+In practice that means driving the affected flow end to end and observing
+behavior rather than trusting that tests and typecheck imply correctness. It is
+the runtime complement to the review skills.
 
 ## Testing posture
 
@@ -74,5 +74,5 @@ The canon's testing stance is conventional and deliberately so:
 
 The `testing-checklist` skill carries the full version — what to test versus
 skip, coverage judgment for a given change, Vitest and React Testing Library
-patterns. It pairs with `verify`: the checklist decides what to test, `verify`
-confirms the change actually works.
+patterns. It pairs with the runtime check above: the checklist decides what to
+test, the runtime check confirms the change actually works.
