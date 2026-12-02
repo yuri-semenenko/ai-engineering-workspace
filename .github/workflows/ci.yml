@@ -144,3 +144,11 @@ jobs:
           grep --version | grep -q BSD || { echo "grep on PATH is not BSD grep"; exit 1; }
           command -v jq >/dev/null || brew install jq
           bash scripts/test-workflow-model-guard.sh
+
+      - name: Sterility guard fixtures on macOS bash 3.2
+        run: |
+          export PATH="/bin:/usr/bin:$PATH"
+          v="$(bash -c 'echo "$BASH_VERSION"')"
+          echo "bash $v"
+          case "$v" in 3.2.*) ;; *) echo "bash on PATH is not macOS bash 3.2"; exit 1 ;; esac
+          bash scripts/test-check-sterility.sh
