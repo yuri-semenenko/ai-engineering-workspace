@@ -60,11 +60,18 @@ expect() {
 
 key="$(printf '%s-%s' ABC 123)"
 lower_key="$(printf '%s-%s' abc 42)"
+short_key="$(printf '%s-%s' Q 123)"
+long_key="$(printf '%s-%s' ABCDEFGHIJK 123)"
+long_lower_key="$(printf '%s-%s' abcdefghijk 7)"
+# Two literal backslashes: a Windows separator as JSON escapes it.
+bs2='\\'
 
 new_repo
 put docs/standards.md 'ADR-0011, UTF-8, SHA-256, ISO-8601, CVE-2024-1234, RFC-9110, PROJ-123'
 put docs/branches.md 'feat/PROJ-123-x, feat/proj-123-x, and feat/pROJ-123-example'
+put docs/urls.md 'https://example.com/docs/http-2xx and https://example.com/docs/http-2/'
 put docs/paths.md 'https://example.com/home/alice, /Users/<you>, C:\Users\<you>, C:\users\<you>, /home/$USER/src'
+put docs/settings.json '{"cwd": "C:\\Users\\<you>\\src"}'
 expect allowlisted-and-placeholders 0 ''
 
 new_repo
@@ -76,8 +83,19 @@ put notes.md "$key opens the line"
 expect key-at-line-start 1 "tracker key $key"
 
 new_repo
+put notes.md "see $short_key and $long_key"
+expect prefix-lengths 1 "tracker key $short_key"
+if [[ $output != *"tracker key $long_key"* ]]; then
+  fail "prefix-lengths: an eleven-character prefix must be reported"
+fi
+
+new_repo
 put notes.md "git switch -c feat/$lower_key-thing"
 expect lowercase-branch-key 1 "tracker key in a branch name feat/$lower_key"
+
+new_repo
+put notes.md "git switch -c feat/$long_lower_key-thing"
+expect lowercase-branch-long-prefix 1 "tracker key in a branch name feat/$long_lower_key"
 
 new_repo
 put notes.md "feat/$key-thing, then $key again"
@@ -105,6 +123,10 @@ expect windows-home 1 'home-directory path'
 new_repo
 put notes.md "$(printf 'cd %s:\\%s\\%s\\src' C users example)"
 expect windows-home-lowercase 1 'home-directory path'
+
+new_repo
+put settings.json "{\"cwd\": \"C:${bs2}Users${bs2}alice${bs2}src\"}"
+expect windows-home-json-escaped 1 'home-directory path'
 
 new_repo
 printf 'see %s\n' "$key" > "$repo/untracked.md"
