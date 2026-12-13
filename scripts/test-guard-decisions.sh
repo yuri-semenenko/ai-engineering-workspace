@@ -4,18 +4,25 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-mkdir "$tmp/empty" "$tmp/broken" "$tmp/default"
+mkdir "$tmp/empty" "$tmp/broken" "$tmp/default" "$tmp/feature" "$tmp/detached"
 printf '#!%s\nexit 127\n' "$BASH" > "$tmp/broken/jq"
 chmod +x "$tmp/broken/jq"
 git -C "$tmp/default" init -q -b main
+# A commit off the default branch must pass: on a feature branch, and on a
+# detached HEAD, where there is no branch to protect.
+git -C "$tmp/feature" init -q -b feature
+git -C "$tmp/detached" init -q -b main
+git -C "$tmp/detached" -c user.name=test -c user.email=test@example.invalid -c commit.gpgsign=false \
+  commit -q --allow-empty -m fixture
+git -C "$tmp/detached" switch -q --detach
 
 check() {
-  local mode="$1" payload="$2" expected="$3" search="$PATH" out
+  local mode="$1" payload="$2" expected="$3" repo="${4:-$tmp/default}" search="$PATH" out
   case "$mode" in
     absent) search="$tmp/empty" ;;
     broken) search="$tmp/broken:$PATH" ;;
   esac
-  out="$(cd "$tmp/default" && printf '%s' "$payload" | PATH="$search" "$BASH" -c "$command")"
+  out="$(cd "$repo" && printf '%s' "$payload" | PATH="$search" "$BASH" -c "$command")"
   if [ "$expected" = quiet ]; then
     [ -z "$out" ] || { echo "$name ($mode): unexpected decision" >&2; exit 1; }
   else
@@ -50,6 +57,12 @@ for file in claude-code/.claude/settings.example.json gemini/settings.example.js
     check missing '{}' "$decision"
     check absent "$safe" "$decision"
     check broken "$safe" "$decision"
+    case "$name" in
+      'branch guard'|command-guard)
+        check normal "$flagged" quiet "$tmp/feature"
+        check normal "$flagged" quiet "$tmp/detached"
+        ;;
+    esac
     if [ "$name" = command-guard ]; then
       check normal '{"tool_input":{"command":"npm publish"}}' deny
     fi
