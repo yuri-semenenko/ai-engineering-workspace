@@ -93,19 +93,20 @@ Delegate the gather, keep the verification judgment. Hand steps 1-2 (load the op
 finding is marked `yes` in steps 3 and 4. Open Optional threads and new Optional
 findings do not change this path; list them as non-blocking, with any new ones
 drafted as comments.
-- List the user’s `addressed` threads and ask which to resolve. If already
-  authorized, resolve only the named threads via
-  `gh api graphql -f query='mutation($id:ID!){ resolveReviewThread(input:{threadId:$id}){ thread{ isResolved } } }' -f id=THREAD_ID`
-  A thread is the user's when
-  the `author{login}` of its first comment (step 1) matches
-  `gh api user --jq .login`. Mark another reviewer's addressed thread
+- Print the matrix and the line
+  `all clear — N of your addressed threads awaiting your call, K addressed threads left open for their reviewers, M non-blocking items open; ready to approve`.
+  List the user's `addressed` threads under it, ask which to resolve, and stop
+  until the user answers. A thread is the user's when the `author{login}` of its
+  first comment (step 1) matches `gh api user --jq .login`.
+- Resolve only the threads the user names, in that answer or in an earlier
+  explicit instruction for this recheck, via
+  `gh api graphql -f query='mutation($id:ID!){ resolveReviewThread(input:{threadId:$id}){ thread{ isResolved } } }' -f id=THREAD_ID`,
+  then report how many were resolved. Mark another reviewer's addressed thread
   `addressed (not resolved)` in the matrix: that conversation is theirs, so resolve
   it only if the user says so. Resolve a thread the user opened whose risk they
   accepted in step 3 once its reply is posted, since that yes covers it; another
   reviewer's accepted-risk thread stays open. Leave every other thread open;
   resolving one is a separate explicit yes.
-- Print the matrix and the line
-  `all clear — N threads resolved, K addressed threads left open for their reviewers, M non-blocking items open; ready to approve`.
 - **Do NOT auto-approve.** Approving a PR is an outward action; per the persona's
   git policy ("always ask permission before … opening PRs"), state that the PR is
   clean and wait for an explicit yes before running `gh pr review <id> --approve`.
