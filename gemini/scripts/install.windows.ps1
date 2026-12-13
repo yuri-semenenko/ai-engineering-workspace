@@ -72,7 +72,10 @@ foreach ($entry in Get-ChildItem -LiteralPath $SourceCommands -Filter '*.toml' -
 if (Test-Path -LiteralPath $TargetSettings) {
     Write-Host "Left existing settings untouched: $TargetSettings"
     if ((Get-FileHash -LiteralPath $SourceSettings).Hash -ne (Get-FileHash -LiteralPath $TargetSettings).Hash) {
-        Write-Host 'Review settings: existing settings.json differs from the example. Compare tools and hooks before use.'
+        Write-Host "Review settings: $TargetSettings differs from $SourceSettings. Compare tools and hooks before use."
+        if (Select-String -LiteralPath $TargetSettings -Pattern "prettier --write|jq -r '[[(]?\.tool_input" -Quiet) {
+            Write-Warning 'settings.json still has hooks from an earlier version that run Prettier on every write or pass when jq is missing. Merge the hooks from settings.example.json.'
+        }
     }
 } else {
     Install-File $SourceSettings $TargetSettings

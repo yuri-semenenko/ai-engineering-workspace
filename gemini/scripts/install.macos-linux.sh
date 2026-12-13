@@ -91,7 +91,10 @@ done
 if [ -f "$TARGET_SETTINGS" ]; then
   echo "Left existing settings untouched: $TARGET_SETTINGS"
   if ! cmp -s "$SOURCE_SETTINGS" "$TARGET_SETTINGS"; then
-    echo "Review settings: existing settings.json differs from the example. Compare tools and hooks before use."
+    echo "Review settings: $TARGET_SETTINGS differs from $SOURCE_SETTINGS. Compare tools and hooks before use."
+    if grep -Eq -e "prettier --write|jq -r '[[(]?\.tool_input" "$TARGET_SETTINGS"; then
+      echo "WARNING: settings.json still has hooks from an earlier version that run Prettier on every write or pass when jq is missing. Merge the hooks from settings.example.json." >&2
+    fi
   fi
 else
   install_file "$SOURCE_SETTINGS" "$TARGET_SETTINGS"

@@ -809,8 +809,16 @@ foreach ($hostExe in $Hosts) {
         $again = Invoke-Ps1 -HostExe $HostExe -Script $installer -ScriptArgs @('-GeminiHome', $geminiHome) -HomeDir $fakeHome
         Assert-Ps1Succeeded $again 'gemini install (re-run)'
         Assert-That ($again.Output -match 'Review settings') 'missing Gemini settings reminder'
+        Assert-That ($again.Output -notmatch 'earlier version') 'warned about old hooks in current settings'
         $kept = (Get-Content -LiteralPath (Join-Path $geminiHome 'settings.json') -Raw).Trim()
         Assert-That ($kept -eq $marker) 'a second run overwrote existing settings.json'
+
+        # Settings kept from an earlier release still carry the fail-open guards.
+        $oldGuard = '{"hooks":{"BeforeTool":[{"hooks":[{"command":"cmd=$(jq -r ''.tool_input.command // empty'')"}]}]}}'
+        Set-Content -LiteralPath (Join-Path $geminiHome 'settings.json') -Value $oldGuard -NoNewline
+        $old = Invoke-Ps1 -HostExe $HostExe -Script $installer -ScriptArgs @('-GeminiHome', $geminiHome) -HomeDir $fakeHome
+        Assert-Ps1Succeeded $old 'gemini install over old settings'
+        Assert-That ($old.Output -match 'earlier version') 'no warning for old fail-open Gemini hooks'
     }
 }
 
@@ -838,8 +846,20 @@ Add-Check 'install-claude-rerun' {
         }
         $again = Invoke-Ps1 -HostExe $PrimaryHost -Script $installer -HomeDir $fakeHome
         Assert-Ps1Succeeded $again "install pass $pass"
-        if ($pass -gt 1) { Assert-That ($again.Output -match 'Review settings') 'missing Claude settings reminder' }
+        if ($pass -gt 1) {
+            Assert-That ($again.Output -match 'Review settings') 'missing Claude settings reminder'
+            Assert-That ($again.Output -notmatch 'earlier version') 'warned about old hooks in current settings'
+        }
     }
+
+    # Settings kept from an earlier release still carry the fail-open guards.
+    $oldGuard = '{"hooks":{"PreToolUse":[{"hooks":[{"command":"cmd=$(jq -r ''.tool_input.command // empty'')"}]}]}}'
+    Set-Content -LiteralPath $settings -Value $oldGuard -NoNewline
+    $old = Invoke-Ps1 -HostExe $PrimaryHost -Script $installer -HomeDir $fakeHome
+    Assert-Ps1Succeeded $old 'install over old settings'
+    Assert-That ($old.Output -match 'earlier version') 'no warning for old fail-open hooks'
+    Assert-That ((Get-Content -Raw -LiteralPath $settings) -eq $oldGuard) 'install changed old settings'
+    Set-Content -LiteralPath $settings -Value '{}' -NoNewline
 
     Assert-FileExists (Join-Path $fakeHome '.claude\CLAUDE.md') 'reinstalled CLAUDE.md'
     Assert-That (-not (Test-Path -LiteralPath (Join-Path $fakeHome '.claude\.claude'))) 'a re-run nested .claude inside itself'

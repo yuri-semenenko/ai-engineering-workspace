@@ -150,9 +150,9 @@ for pass in 1 2; do
     printf '{}\n' > "$host/.claude/settings.json"
     printf '{}\n' > "$host/gemini/settings.json"
   fi
-  HOME="$host" bash "$REPO/claude-code/scripts/install.macos-linux.sh" > "$host/claude-$pass"
+  HOME="$host" bash "$REPO/claude-code/scripts/install.macos-linux.sh" > "$host/claude-$pass" 2>&1
   bash "$REPO/codex/scripts/install.macos-linux.sh" "$host/codex" > "$host/codex-$pass"
-  bash "$REPO/gemini/scripts/install.macos-linux.sh" "$host/gemini" > "$host/gemini-$pass"
+  bash "$REPO/gemini/scripts/install.macos-linux.sh" "$host/gemini" > "$host/gemini-$pass" 2>&1
 done
 for target in "${targets[@]}"; do
   copies=("$host/$target".pre-assistant-config.*)
@@ -169,7 +169,19 @@ grep -qx '{}' "$host/.claude/settings.json"
 grep -qx '{}' "$host/gemini/settings.json"
 for package in claude gemini; do
   grep -q 'Review settings' "$host/$package-2"
+  if grep -q 'earlier version' "$host/$package-2"; then exit 1; fi
 done
+
+# Settings kept from an earlier release still carry the fail-open guards.
+old_guard="{\"hooks\":{\"PreToolUse\":[{\"hooks\":[{\"command\":\"cmd=\$(jq -r '.tool_input.command // empty')\"}]}]}}"
+printf '%s\n' "$old_guard" > "$host/.claude/settings.json"
+printf '%s\n' "$old_guard" > "$host/gemini/settings.json"
+HOME="$host" bash "$REPO/claude-code/scripts/install.macos-linux.sh" > "$host/claude-old" 2>&1
+bash "$REPO/gemini/scripts/install.macos-linux.sh" "$host/gemini" > "$host/gemini-old" 2>&1
+for package in claude gemini; do
+  grep -q 'earlier version' "$host/$package-old"
+done
+grep -qxF "$old_guard" "$host/.claude/settings.json"
 printf 'source edit\n' > "$REPO/claude-code/.claude/statusline.sh"
 if grep -qx 'source edit' "$host/.claude/statusline.sh"; then exit 1; fi
 

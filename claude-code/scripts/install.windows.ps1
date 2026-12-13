@@ -101,7 +101,10 @@ if (-not (Test-Path -LiteralPath $settings)) {
     Install-File (Join-Path $SourceClaude 'settings.example.json') $settings
     Write-Host 'Seeded settings.json from settings.example.json.'
 } elseif ((Get-FileHash -LiteralPath (Join-Path $SourceClaude 'settings.example.json')).Hash -ne (Get-FileHash -LiteralPath $settings).Hash) {
-    Write-Host 'Review settings: existing settings.json differs from the example. Compare permissions and hooks before use.'
+    Write-Host "Review settings: $settings differs from $(Join-Path $TargetClaude 'settings.example.json'). Compare permissions and hooks before use."
+    if (Select-String -LiteralPath $settings -Pattern "prettier --write|jq -r '[[(]?\.tool_input" -Quiet) {
+        Write-Warning 'settings.json still has hooks from an earlier version that run Prettier on every write or pass when jq is missing. Merge the hooks from settings.example.json.'
+    }
 }
 
 Write-Host "Claude config installed in $Mode mode."

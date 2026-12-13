@@ -83,7 +83,10 @@ if [ ! -e "$TARGET_DIR/settings.json" ]; then
   install_file "$source_dir/settings.example.json" "$TARGET_DIR/settings.json"
   echo "Seeded settings.json from settings.example.json."
 elif ! cmp -s "$source_dir/settings.example.json" "$TARGET_DIR/settings.json"; then
-  echo "Review settings: existing settings.json differs from the example. Compare permissions and hooks before use."
+  echo "Review settings: $TARGET_DIR/settings.json differs from $TARGET_DIR/settings.example.json. Compare permissions and hooks before use."
+  if grep -Eq -e "prettier --write|jq -r '[[(]?\.tool_input" "$TARGET_DIR/settings.json"; then
+    echo "WARNING: settings.json still has hooks from an earlier version that run Prettier on every write or pass when jq is missing. Merge the hooks from settings.example.json." >&2
+  fi
 fi
 
 echo "Claude config installed."
