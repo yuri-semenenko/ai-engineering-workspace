@@ -13,7 +13,22 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Scan tracked history for secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$(mktemp -d)"
+          archive=gitleaks_8.30.1_linux_x64.tar.gz
+          curl --fail --silent --show-error --location --retry 3 --proto '=https' \
+            "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/$archive" -o "$tools/$archive"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $tools/$archive" | sha256sum --check
+          tar -xzf "$tools/$archive" -C "$tools" gitleaks
+          "$tools/gitleaks" git --redact=100 --no-banner --log-opts="HEAD --full-history --diff-merges=first-parent" .
 
       - name: Drift guard (canon -> mirror in sync, codex skills valid)
         run: bash scripts/sync-codex-references.sh --check
@@ -23,6 +38,9 @@ jobs:
 
       - name: Sterility guard (tracker keys, home paths) + its fixtures
         run: bash scripts/test-check-sterility.sh
+
+      - name: Guard decisions with and without jq
+        run: bash scripts/test-guard-decisions.sh
 
       - name: Shipped delivery links
         run: bash scripts/test-check-delivery-links.sh
@@ -61,7 +79,7 @@ jobs:
         run: |
           home="$(mktemp -d)"
           HOME="$home" bash claude-code/scripts/install.macos-linux.sh < /dev/null
-          test -L "$home/.claude"
+          test -d "$home/.claude" && test ! -L "$home/.claude"
           test -f "$home/.claude/CLAUDE.md"
           test -f "$home/.claude/settings.json"
           test -f "$home/persona.md"
@@ -104,11 +122,12 @@ jobs:
           test -f "$gem_home/GEMINI.md"
           test -d "$gem_home/commands"
           test -f "$gem_home/settings.json"
-          # Every port the repo ships must land, not "enough of them": a
-          # threshold passes while an installer silently drops files.
-          expected="$(ls -1 gemini/commands/*.toml | wc -l | tr -d ' ')"
-          installed="$(ls -1 "$gem_home"/commands/*.toml | wc -l | tr -d ' ')"
-          if [ "$installed" != "$expected" ]; then
+          shopt -s nullglob
+          sources=(gemini/commands/*.toml)
+          targets=("$gem_home"/commands/*.toml)
+          expected=${#sources[@]}
+          installed=${#targets[@]}
+          if [ "$expected" -eq 0 ] || [ "$installed" != "$expected" ]; then
             echo "Installed $installed of $expected Gemini commands"; exit 1
           fi
           if grep -R '{{' "$gem_home/GEMINI.md"; then
@@ -121,13 +140,15 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Windows script suite (drift guard, persona wizard, installers)
         shell: pwsh
         # The runner image provides bash and jq. The degraded-path checks hide
         # jq in an isolated Bash PATH, so every named check must actually run.
-        run: .\scripts\test-windows.ps1 -RequireChecks model-tier-fields,permission-rule-shapes,repository-contract,sterility,install-copilot-contract,hook-scripts,hook-scripts-without-jq,workflow-model-guard
+        run: .\scripts\test-windows.ps1 -RequireChecks model-tier-fields,permission-rule-shapes,repository-contract,sterility,install-copilot-contract,hook-scripts,hook-scripts-without-jq,guard-decisions,workflow-model-guard
 
   # In a UTF-8 locale, BSD tr and grep stop at a byte that is not valid UTF-8;
   # the GNU tools on both legs above do not. So the Workflow guard's Latin-1 case
@@ -136,12 +157,14 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Workflow guard regression cases on BSD tools
         run: |
           if tr --version >/dev/null 2>&1; then echo "tr on PATH is not BSD tr"; exit 1; fi
-          grep --version | grep -q BSD || { echo "grep on PATH is not BSD grep"; exit 1; }
+          grep -q BSD <<< "$(grep --version)" || { echo "grep on PATH is not BSD grep"; exit 1; }
           command -v jq >/dev/null || brew install jq
           bash scripts/test-workflow-model-guard.sh
 

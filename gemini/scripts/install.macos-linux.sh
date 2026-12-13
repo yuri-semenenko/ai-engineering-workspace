@@ -1,6 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Keep a private sibling copy before replacing a different local file.
+install_file() {
+  local src="$1" dst="$2" backup
+  if [ -L "$dst" ] || { [ -e "$dst" ] && [ ! -f "$dst" ]; }; then
+    echo "Target is not a regular file: $dst" >&2
+    exit 1
+  fi
+  if [ -f "$dst" ]; then
+    if cmp -s "$src" "$dst"; then return 0; fi
+    backup="$(mktemp "$dst.pre-assistant-config.XXXXXXXX")"
+    cat "$dst" > "$backup"
+    echo "Backed up $dst to $backup"
+  fi
+  cp "$src" "$dst"
+}
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"          # .../gemini
 REPO_ROOT="$(cd "$CONFIG_DIR/.." && pwd)"
@@ -40,10 +56,10 @@ if [ -e "$TARGET_CONTEXT" ] && [ ! -f "$TARGET_CONTEXT" ]; then
   exit 1
 fi
 if [ -f "$PERSONA_SOURCE" ]; then
-  cp "$PERSONA_SOURCE" "$TARGET_CONTEXT"
+  install_file "$PERSONA_SOURCE" "$TARGET_CONTEXT"
   PERSONA_FROM_WIZARD=1
 else
-  cp "$SOURCE_CONTEXT" "$TARGET_CONTEXT"
+  install_file "$SOURCE_CONTEXT" "$TARGET_CONTEXT"
 fi
 
 # The committed mirror ships {{PLACEHOLDERS}}, and a half-edited CLAUDE.md ships
@@ -67,13 +83,21 @@ else
 fi
 
 mkdir -p "$TARGET_COMMANDS"
-cp "$SOURCE_COMMANDS"/*.toml "$TARGET_COMMANDS/"
+for source in "$SOURCE_COMMANDS"/*.toml; do
+  install_file "$source" "$TARGET_COMMANDS/$(basename "$source")"
+done
 
 # Seed settings only on first install; never clobber a user's existing config.
 if [ -f "$TARGET_SETTINGS" ]; then
   echo "Left existing settings untouched: $TARGET_SETTINGS"
+  if ! cmp -s "$SOURCE_SETTINGS" "$TARGET_SETTINGS"; then
+    echo "Review settings: $TARGET_SETTINGS differs from $SOURCE_SETTINGS. Compare tools and hooks before use."
+    if grep -Eq -e "prettier --write|jq -r '[[(]?\.tool_input" "$TARGET_SETTINGS"; then
+      echo "WARNING: settings.json still has hooks from an earlier version that run Prettier on every write or pass when jq is missing. Merge the hooks from settings.example.json." >&2
+    fi
+  fi
 else
-  cp "$SOURCE_SETTINGS" "$TARGET_SETTINGS"
+  install_file "$SOURCE_SETTINGS" "$TARGET_SETTINGS"
   echo "Seeded settings: $TARGET_SETTINGS"
 fi
 
@@ -100,3 +124,7 @@ echo "Context target: $TARGET_CONTEXT (GEMINI.md, always-on persona)"
 echo "Commands target: $TARGET_COMMANDS ($(ls -1 "$TARGET_COMMANDS"/*.toml 2>/dev/null | wc -l | tr -d ' ') process commands)"
 echo "Settings target: $TARGET_SETTINGS (tool allowlist + guardrail hooks + sandbox)"
 echo "Runtime state, auth, logs, sessions, telemetry, and cache files were not copied."
+
+if ! jq -ne 'true' >/dev/null 2>&1; then
+  echo "WARNING: jq is missing or unusable. The hooks will deny guarded operations until jq works." >&2
+fi

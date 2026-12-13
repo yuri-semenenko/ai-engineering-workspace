@@ -131,4 +131,81 @@ for package in codex gemini copilot; do
   reject 'Run: bash ' "$out" "$package-standalone"
 done
 
+# Reinstall over local edits, then repeat without changes. Each edited file
+# must have one recoverable copy, including the final, filled persona.
+host="$TEST_ROOT/local edits"
+mkdir -p "$host/codex/references" "$host/codex/skills/adr" "$host/gemini/commands"
+(
+  cd "$SOURCE_ROOT"
+  { git ls-files -z -- claude-code; git ls-files -z --others --exclude-standard -- claude-code; } |
+    tar -cf - --null -T - | tar -xf - -C "$REPO"
+)
+printf 'fixture\n' > "$REPO/claude-code/.claude/history.jsonl"
+targets=(persona.md codex/AGENTS.md codex/references/persona.md codex/skills/adr/SKILL.md gemini/GEMINI.md gemini/commands/adr.toml)
+for target in "${targets[@]}"; do
+  printf 'custom %s\n' "$target" > "$host/$target"
+done
+for pass in 1 2; do
+  if [ "$pass" -eq 2 ]; then
+    printf '{}\n' > "$host/.claude/settings.json"
+    printf '{}\n' > "$host/gemini/settings.json"
+  fi
+  HOME="$host" bash "$REPO/claude-code/scripts/install.macos-linux.sh" > "$host/claude-$pass" 2>&1
+  bash "$REPO/codex/scripts/install.macos-linux.sh" "$host/codex" > "$host/codex-$pass"
+  bash "$REPO/gemini/scripts/install.macos-linux.sh" "$host/gemini" > "$host/gemini-$pass" 2>&1
+done
+for target in "${targets[@]}"; do
+  copies=("$host/$target".pre-assistant-config.*)
+  [ "${#copies[@]}" -eq 1 ]
+  printf 'custom %s\n' "$target" | cmp - "${copies[0]}"
+  if cmp -s "$host/$target" "${copies[0]}"; then exit 1; fi
+done
+
+[ ! -L "$host/.claude" ]
+[ -f "$host/.claude/hooks/workflow-model-guard.sh" ]
+[ ! -e "$REPO/claude-code/.claude/settings.json" ]
+[ ! -e "$host/.claude/history.jsonl" ]
+grep -qx '{}' "$host/.claude/settings.json"
+grep -qx '{}' "$host/gemini/settings.json"
+for package in claude gemini; do
+  grep -q 'Review settings' "$host/$package-2"
+  if grep -q 'earlier version' "$host/$package-2"; then exit 1; fi
+done
+
+# Settings kept from an earlier release still carry the fail-open guards.
+old_guard="{\"hooks\":{\"PreToolUse\":[{\"hooks\":[{\"command\":\"cmd=\$(jq -r '.tool_input.command // empty')\"}]}]}}"
+printf '%s\n' "$old_guard" > "$host/.claude/settings.json"
+printf '%s\n' "$old_guard" > "$host/gemini/settings.json"
+HOME="$host" bash "$REPO/claude-code/scripts/install.macos-linux.sh" > "$host/claude-old" 2>&1
+bash "$REPO/gemini/scripts/install.macos-linux.sh" "$host/gemini" > "$host/gemini-old" 2>&1
+for package in claude gemini; do
+  grep -q 'earlier version' "$host/$package-old"
+done
+grep -qxF "$old_guard" "$host/.claude/settings.json"
+printf 'source edit\n' > "$REPO/claude-code/.claude/statusline.sh"
+if grep -qx 'source edit' "$host/.claude/statusline.sh"; then exit 1; fi
+
+dev="$TEST_ROOT/development home"
+HOME="$dev" bash "$REPO/claude-code/scripts/install.macos-linux.sh" --symlink > "$host/dev" 2>&1
+if [ ! -L "$dev/.claude" ]; then
+  # Git Bash without symlink privilege makes ln -s copy instead of link.
+  echo "symlink mode did not create a link at $dev/.claude" >&2
+  exit 1
+fi
+if HOME="$dev" bash "$REPO/claude-code/scripts/install.macos-linux.sh" > "$host/rerun" 2>&1; then
+  echo 'copy mode wrote through a linked home' >&2
+  exit 1
+fi
+
+# An unavailable backup destination must stop the update.
+mkdir "$host/stubs"
+printf '#!/bin/sh\nexit 1\n' > "$host/stubs/mktemp"
+chmod +x "$host/stubs/mktemp"
+printf 'keep me\n' > "$host/gemini/GEMINI.md"
+if PATH="$host/stubs:$PATH" bash "$REPO/gemini/scripts/install.macos-linux.sh" "$host/gemini"; then
+  echo 'installer continued after backup failure' >&2
+  exit 1
+fi
+grep -qx 'keep me' "$host/gemini/GEMINI.md"
+
 echo 'Installer persona outcomes pass.'

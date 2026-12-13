@@ -4,6 +4,21 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+function Install-File {
+    param([string]$Source, [string]$Target)
+    if (Test-Path -LiteralPath $Target) {
+        $item = Get-Item -LiteralPath $Target -Force
+        if ($item.PSIsContainer -or ($item.LinkType -in @('SymbolicLink', 'Junction'))) {
+            throw "Target is not a regular file: $Target"
+        }
+        if ((Get-FileHash -LiteralPath $Source).Hash -eq (Get-FileHash -LiteralPath $Target).Hash) { return }
+        $backup = "$($item.FullName).pre-assistant-config.$([guid]::NewGuid().ToString('N'))"
+        [IO.File]::Copy($item.FullName, $backup, $false)
+        Write-Host "Backed up $Target to $backup"
+    }
+    Copy-Item -LiteralPath $Source -Destination $Target -Force
+}
+
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ConfigDir = Split-Path -Parent $ScriptDir            # ...\gemini
 $RepoRoot = Split-Path -Parent $ConfigDir
@@ -34,9 +49,9 @@ if ((Test-Path -LiteralPath $TargetContext) -and -not (Test-Path -LiteralPath $T
     throw "Persona target is not a regular file: $TargetContext"
 }
 if ($PersonaFromWizard) {
-    Copy-Item -LiteralPath $PersonaSource -Destination $TargetContext -Force
+    Install-File $PersonaSource $TargetContext
 } else {
-    Copy-Item -LiteralPath $SourceContext -Destination $TargetContext -Force
+    Install-File $SourceContext $TargetContext
 }
 
 # The committed mirror ships {{PLACEHOLDERS}}, and a half-edited CLAUDE.md ships
@@ -49,13 +64,21 @@ if (-not (Test-Path -LiteralPath $TargetContext -PathType Leaf)) {
 $PersonaUnfilled = @(Select-String -LiteralPath $TargetContext -Pattern '\{\{').Count
 
 New-Item -ItemType Directory -Force -Path $TargetCommands | Out-Null
-Copy-Item -Path (Join-Path $SourceCommands '*.toml') -Destination $TargetCommands -Force
+foreach ($entry in Get-ChildItem -LiteralPath $SourceCommands -Filter '*.toml' -File) {
+    Install-File $entry.FullName (Join-Path $TargetCommands $entry.Name)
+}
 
 # Seed settings only on first install; never clobber a user's existing config.
 if (Test-Path -LiteralPath $TargetSettings) {
     Write-Host "Left existing settings untouched: $TargetSettings"
+    if ((Get-FileHash -LiteralPath $SourceSettings).Hash -ne (Get-FileHash -LiteralPath $TargetSettings).Hash) {
+        Write-Host "Review settings: $TargetSettings differs from $SourceSettings. Compare tools and hooks before use."
+        if (Select-String -LiteralPath $TargetSettings -Pattern "prettier --write|jq -r '[[(]?\.tool_input" -Quiet) {
+            Write-Warning 'settings.json still has hooks from an earlier version that run Prettier on every write or pass when jq is missing. Merge the hooks from settings.example.json.'
+        }
+    }
 } else {
-    Copy-Item -LiteralPath $SourceSettings -Destination $TargetSettings -Force
+    Install-File $SourceSettings $TargetSettings
     Write-Host "Seeded settings: $TargetSettings"
 }
 
@@ -82,3 +105,17 @@ Write-Host "Context target: $TargetContext (GEMINI.md, always-on persona)"
 Write-Host "Commands target: $TargetCommands"
 Write-Host "Settings target: $TargetSettings (tool allowlist + guardrail hooks + sandbox)"
 Write-Host "Runtime state, auth, logs, sessions, telemetry, and cache files were not copied."
+
+if (-not (Get-Command bash -ErrorAction SilentlyContinue)) {
+    Write-Warning 'Guard scripts require Bash. Install Git for Windows.'
+}
+$jqReady = $false
+if (Get-Command jq -ErrorAction SilentlyContinue) {
+    try {
+        $null = & jq -ne true
+        $jqReady = ($LASTEXITCODE -eq 0)
+    } catch { $jqReady = $false }
+}
+if (-not $jqReady) {
+    Write-Warning 'jq is missing or unusable. The hooks will deny guarded operations until jq works.'
+}

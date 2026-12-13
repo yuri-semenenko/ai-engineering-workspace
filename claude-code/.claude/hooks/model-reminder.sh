@@ -10,10 +10,7 @@ set -euo pipefail
 
 input=$(cat)
 
-# jq is how every hook in settings.example.json reads its stdin. Without it they
-# all quietly succeed at doing nothing, secret scan and branch guard included.
-# This hook's stdout is injected as context, so it is the one place that can say
-# so where the user will see it.
+# Explain why guarded operations now require confirmation.
 if ! command -v jq >/dev/null 2>&1; then
   # This fires on every prompt, and the notice is worth a few hundred tokens
   # once, not once a turn. sed pulls the session id out because the missing
@@ -29,7 +26,7 @@ if ! command -v jq >/dev/null 2>&1; then
   # not catch it. Failing to write the marker only costs a repeated notice.
   ( : > "$marker" ) 2>/dev/null || true
   cat <<'EOF'
-[setup] jq is not on PATH, so this kit's guardrail hooks (branch guard, secret scan, protected-path guard) and the statusline cannot read their input and are doing nothing. Tell the user: install jq (`winget install jqlang.jq` on Windows, `brew install jq` on macOS, the distro package on Linux), then restart the session.
+[setup] jq is not on PATH. Guarded operations will prompt and the status line needs jq. Install jq and restart the session.
 EOF
   exit 0
 fi

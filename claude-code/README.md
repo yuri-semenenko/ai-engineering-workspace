@@ -14,7 +14,7 @@ The canon of the kit. Skills, agents, hooks, and the persona all originate here;
     model-reminder.sh         UserPromptSubmit hook
     workflow-model-guard.sh   PreToolUse hook on Workflow
   memory-seed.example/   fictional example memories (format demo; also the sync canon)
-  settings.example.json  permissions + 7 guardrail hooks + a notifier + the subagent tier default (no session model pin / theme / plugins)
+  settings.example.json  permissions + 6 guardrail hooks + a notifier + the subagent tier default (no session model pin / theme / plugins)
   statusline.sh          model · branch · dir · context usage status line
 scripts/
   install.macos-linux.sh
@@ -32,13 +32,33 @@ powershell -NoProfile -File .\scripts\install.windows.ps1            # Copy mode
 powershell -NoProfile -File .\scripts\install.windows.ps1 -Mode Symlink
 ```
 
-The installer:
+The installer runs the persona wizard if needed and copies package assets
+into `~/.claude`. It seeds a missing `settings.json` and preserves existing
+settings. Before replacing a changed file, including `~/persona.md`, it prints
+the location of a sibling backup with a `.pre-assistant-config.` suffix and a
+unique identifier. Restore a file by copying its backup over the named target
+while the client is closed.
 
-1. Runs `scripts/create-persona.sh` if you have no persona yet (prompts, or defaults when non-interactive).
-2. Symlinks `.claude` to `~/.claude` (Copy mode on Windows when symlinks are not permitted), backing up any existing config.
-3. Provisions `~/.claude/CLAUDE.md`, `~/persona.md`, and `~/.claude/settings.json` (seeded from the example on first run).
+Copy mode adds and updates files but never removes them. When a release
+drops or renames a skill, agent or hook, delete the old copy from `~/.claude`
+yourself, or it stays active.
 
-`CLAUDE.md`, `persona.md`, and `settings.json` are gitignored — they are yours, not the repo's.
+### Migrating a linked installation
+
+1. Close Claude Code. Check where `~/.claude` points and make a private
+   backup of its contents outside the checkout.
+2. Move the link itself to an unused name outside the checkout. Leave the
+   directory it points to intact. Copy mode stops if the link is still there.
+3. Run the default installer, then compare your backed-up settings with
+   `~/.claude/settings.example.json`. Merge personal settings, review hooks
+   and permissions, and restore only the runtime data and custom files you need.
+4. Verify that `~/.claude` is a regular directory before restarting the client.
+   For rollback, close the client, move the new directory aside and move the
+   original link back.
+
+For development only, `--symlink` on Bash or `-Mode Symlink` on Windows links
+a fresh profile directly to the checkout. Checkout changes affect live hooks
+and local state may be written inside the repo.
 
 ## Delegation
 
@@ -88,12 +108,9 @@ Raise a project agent's alias when that project's work carries more judgment tha
 its conventions cover. The shipped reviewer sits a tier above the project agent
 on purpose: catching a defect is worth more than producing one cheaply.
 
-The reviewer has no Edit or Write tool, but it does have Bash, and the allowlist
-in `settings.example.json` passes a few state-changing commands through
-(`git add`, `git commit -m`, `git switch`, `npm install`). Its read-only posture
-is a contract in its prompt plus the denylist, not a capability boundary. If you
-want it capability-enforced, drop `Bash` from its `tools` and hand it the diff in
-the dispatch instead.
+The reviewer can use Bash for inspection. Its effective permissions depend on
+your settings. For stricter isolation, remove Bash from the reviewer's tools
+and supply the diff with the review request.
 
 The canon's workflow steps are roles. They land here as:
 

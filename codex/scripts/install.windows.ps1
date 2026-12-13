@@ -4,6 +4,21 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+function Install-File {
+    param([string]$Source, [string]$Target)
+    if (Test-Path -LiteralPath $Target) {
+        $item = Get-Item -LiteralPath $Target -Force
+        if ($item.PSIsContainer -or ($item.LinkType -in @('SymbolicLink', 'Junction'))) {
+            throw "Target is not a regular file: $Target"
+        }
+        if ((Get-FileHash -LiteralPath $Source).Hash -eq (Get-FileHash -LiteralPath $Target).Hash) { return }
+        $backup = "$($item.FullName).pre-assistant-config.$([guid]::NewGuid().ToString('N'))"
+        [IO.File]::Copy($item.FullName, $backup, $false)
+        Write-Host "Backed up $Target to $backup"
+    }
+    Copy-Item -LiteralPath $Source -Destination $Target -Force
+}
+
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ConfigDir = Split-Path -Parent $ScriptDir            # ...\codex
 $RepoRoot = Split-Path -Parent $ConfigDir
@@ -25,15 +40,33 @@ if (-not (Test-Path -LiteralPath $SourceAgents)) {
     throw "Source AGENTS.md not found: $SourceAgents"
 }
 
-New-Item -ItemType Directory -Force -Path $TargetReferences | Out-Null
-Copy-Item -Path (Join-Path $SourceReferences '*') -Destination $TargetReferences -Recurse -Force
+function Install-Tree {
+    param([string]$Source, [string]$Target)
+    if ((Test-Path -LiteralPath $Target) -and ((Get-Item -LiteralPath $Target -Force).LinkType -in @('SymbolicLink', 'Junction'))) {
+        throw "Refusing linked directory: $Target"
+    }
+    New-Item -ItemType Directory -Force -Path $Target | Out-Null
+    foreach ($entry in Get-ChildItem -LiteralPath $Source) {
+        $dst = Join-Path $Target $entry.Name
+        if ($entry.LinkType -in @('SymbolicLink', 'Junction')) { throw "Refusing linked source: $entry" }
+        if ($entry.PSIsContainer) {
+            Install-Tree $entry.FullName $dst
+        } elseif ($entry.FullName -ne (Join-Path $SourceReferences 'persona.md')) {
+            Install-File $entry.FullName $dst
+        }
+    }
+}
+
+Install-Tree $SourceReferences $TargetReferences
 
 # Prefer the user's filled persona (scripts\create-persona.ps1) over the
 # committed template mirror. Falls back to the mirror when codex\ is standalone.
 $PersonaSource = Join-Path $RepoRoot 'persona\persona.md'
 $PersonaFromWizard = Test-Path -LiteralPath $PersonaSource -PathType Leaf
 if ($PersonaFromWizard) {
-    Copy-Item -LiteralPath $PersonaSource -Destination (Join-Path $TargetReferences 'persona.md') -Force
+    Install-File $PersonaSource (Join-Path $TargetReferences 'persona.md')
+} else {
+    Install-File (Join-Path $SourceReferences 'persona.md') (Join-Path $TargetReferences 'persona.md')
 }
 
 # The committed mirror ships {{PLACEHOLDERS}}, and a half-edited persona.md
@@ -46,11 +79,10 @@ if (-not (Test-Path -LiteralPath $PersonaTarget -PathType Leaf)) {
 }
 $PersonaUnfilled = @(Select-String -LiteralPath $PersonaTarget -Pattern '\{\{').Count
 
-New-Item -ItemType Directory -Force -Path $TargetSkills | Out-Null
-Copy-Item -Path (Join-Path $SourceSkills '*') -Destination $TargetSkills -Recurse -Force
+Install-Tree $SourceSkills $TargetSkills
 
 New-Item -ItemType Directory -Force -Path $CodexHome | Out-Null
-Copy-Item -LiteralPath $SourceAgents -Destination $TargetAgents -Force
+Install-File $SourceAgents $TargetAgents
 
 Write-Host "Codex references, user skills, and AGENTS.md installed."
 if ($PersonaUnfilled -gt 0) {

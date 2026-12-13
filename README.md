@@ -57,10 +57,11 @@ diverge. The config is the delivery mechanism; **the methodology is the product.
 
 ## Quick start
 
-Prerequisites: `git`, plus `bash` and `jq` for the Claude Code hooks and
-statusline. On Windows, Git for Windows supplies bash and `winget install
-jqlang.jq` supplies jq. Without jq the hooks still exit cleanly but do nothing,
-which is why the installer warns and the statusline says so.
+Install Git, Bash and jq for the Claude Code and Gemini CLI hooks. Git for
+Windows supplies Bash and `winget install jqlang.jq` supplies jq. When the
+guards cannot parse an event, Claude asks for confirmation and Gemini denies
+the operation. For existing profiles, read the
+[upgrade steps](docs/hardening.md#upgrading-an-existing-installation) first.
 
 ```bash
 git clone <your-fork-url> ai-engineering-workspace
@@ -70,7 +71,7 @@ cd ai-engineering-workspace
 scripts/create-persona.sh          # Windows: scripts\create-persona.ps1
 
 # 2. Install the tool(s) you use. Each is independent.
-claude-code/scripts/install.macos-linux.sh      # symlinks ~/.claude
+claude-code/scripts/install.macos-linux.sh      # copies assets to ~/.claude
 codex/scripts/install.macos-linux.sh            # provisions $CODEX_HOME
 copilot/scripts/install.macos-linux.sh [$HOME] [/path/to/workspace]
 gemini/scripts/install.macos-linux.sh           # provisions ~/.gemini
@@ -113,9 +114,9 @@ behind it as records in [`adr/`](adr/).
 | Persona | `~/.claude/CLAUDE.md` (condensed) + `~/persona.md` (full) | `references/persona.md` (mirror) | `home/.copilot` instructions | `~/.gemini/GEMINI.md` (condensed, always-on) |
 | Skills / prompts | 21 process skills + `/start` | 17 skill ports + `start` (`+ agents/openai.yaml`) | 17 workspace prompts + `start` + instruction files | 21 command ports + `start` (`.gemini/commands/*.toml`) |
 | Delegation | tier alias in agent config, one shipped reviewer | runtime tier override, no agent files | model picker per request | built-in agent routing + `agents.overrides` |
-| Guardrails | `settings.json` permissions + 7 guardrail hooks | always-on `$CODEX_HOME/AGENTS.md` | corporate-safe instructions | `settings.json` allowlist + hooks + sandbox |
+| Guardrails | `settings.json` permissions + 6 guardrail hooks | always-on `$CODEX_HOME/AGENTS.md` | corporate-safe instructions | `settings.json` allowlist + hooks + sandbox |
 | Repo contract | root `CLAUDE.md` importing `@AGENTS.md` | root `AGENTS.md`, root-down, closest wins | root `AGENTS.md` on CLI + VS Code, combined with `.github/` instructions | root `AGENTS.md` via `context.fileName` |
-| Install mode | symlink (copy on Windows) | copy into `$CODEX_HOME` | Markdown copy only | copy into `~/.gemini` |
+| Install mode | copy by default, optional development link | copy into `$CODEX_HOME` | Markdown copy only | copy into `~/.gemini` |
 | Assumed constraint | full local control | portable seed, on-demand references | locked-down corporate laptop, Markdown-only | local control, sandbox available |
 
 The architecture is tool-agnostic by design. Gemini CLI, the fourth tool, was
@@ -246,16 +247,16 @@ implementation.
 
 The Claude Code package ships an opinionated `settings.example.json`:
 
-- **Permission allowlist** — read-only git/gh, scoped npm/test/lint/build, common
-  search tools. Everything else prompts.
+- **Permission allowlist** — Git and GitHub inspection, version checks and search.
+  Project scripts and commits require confirmation in the default profile.
 - **Permission denylist** — `rm -rf`, force-push, hard reset, history rewrites,
   `npm publish`, `gh pr merge`, `node -e`, and similar irreversible or outbound
   actions.
-- **Seven guardrail hooks** — a model-tier reminder on heavy-reasoning commands,
-  Prettier-on-write, a guardrail re-assert after `/clear` or compaction, a
+- **Six guardrail hooks** — a model-tier reminder on heavy-reasoning commands,
+  a guardrail re-assert after `/clear` or compaction, a
   default-branch commit guard, a secret-pattern scanner, a protected-file
   (env/key/lockfile) guard, and a `Workflow` guard that asks when scripted
-  subagents name no model tier. An eighth hook is a macOS notifier, silent on
+  subagents name no model tier. A seventh hook is a macOS notifier, silent on
   other platforms.
 
 Details and rationale in [`docs/hardening.md`](docs/hardening.md).

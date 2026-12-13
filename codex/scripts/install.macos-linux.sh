@@ -1,6 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Keep a private sibling copy before replacing a different local file.
+install_file() {
+  local src="$1" dst="$2" backup
+  if [ -L "$dst" ] || { [ -e "$dst" ] && [ ! -f "$dst" ]; }; then
+    echo "Target is not a regular file: $dst" >&2
+    exit 1
+  fi
+  if [ -f "$dst" ]; then
+    if cmp -s "$src" "$dst"; then return 0; fi
+    backup="$(mktemp "$dst.pre-assistant-config.XXXXXXXX")"
+    cat "$dst" > "$backup"
+    echo "Backed up $dst to $backup"
+  fi
+  cp "$src" "$dst"
+}
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"          # .../codex
 REPO_ROOT="$(cd "$CONFIG_DIR/.." && pwd)"
@@ -23,8 +39,22 @@ if [ ! -f "$CONFIG_DIR/AGENTS.md" ]; then
   exit 1
 fi
 
-mkdir -p "$TARGET_REFERENCES"
-cp -R "$CONFIG_DIR/references/." "$TARGET_REFERENCES/"
+install_tree() {
+  local src="$1" dst="$2" entry name
+  if [ -L "$dst" ]; then echo "Refusing linked directory: $dst" >&2; exit 1; fi
+  mkdir -p "$dst"
+  for entry in "$src"/*; do
+    name="${entry##*/}"
+    if [ -L "$entry" ]; then echo "Refusing linked source: $entry" >&2; exit 1; fi
+    if [ -d "$entry" ]; then
+      install_tree "$entry" "$dst/$name"
+    elif [ -f "$entry" ] && [ "$entry" != "$CONFIG_DIR/references/persona.md" ]; then
+      install_file "$entry" "$dst/$name"
+    fi
+  done
+}
+
+install_tree "$CONFIG_DIR/references" "$TARGET_REFERENCES"
 
 # If the user generated a filled persona (scripts/create-persona.sh), install
 # that instead of the committed template mirror. Falls back to the mirror when
@@ -32,8 +62,10 @@ cp -R "$CONFIG_DIR/references/." "$TARGET_REFERENCES/"
 PERSONA_SOURCE="$REPO_ROOT/persona/persona.md"
 PERSONA_FROM_WIZARD=0
 if [ -f "$PERSONA_SOURCE" ]; then
-  cp "$PERSONA_SOURCE" "$TARGET_REFERENCES/persona.md"
+  install_file "$PERSONA_SOURCE" "$TARGET_REFERENCES/persona.md"
   PERSONA_FROM_WIZARD=1
+else
+  install_file "$CONFIG_DIR/references/persona.md" "$TARGET_REFERENCES/persona.md"
 fi
 
 # The committed mirror ships {{PLACEHOLDERS}}, and a half-edited persona.md
@@ -57,11 +89,10 @@ else
   fi
 fi
 
-mkdir -p "$TARGET_SKILLS"
-cp -R "$CONFIG_DIR/skills/." "$TARGET_SKILLS/"
+install_tree "$CONFIG_DIR/skills" "$TARGET_SKILLS"
 
 mkdir -p "$CODEX_HOME"
-cp "$CONFIG_DIR/AGENTS.md" "$TARGET_AGENTS"
+install_file "$CONFIG_DIR/AGENTS.md" "$TARGET_AGENTS"
 
 echo "Codex references, user skills, and AGENTS.md installed."
 if [ "$PERSONA_UNFILLED" -gt 0 ]; then

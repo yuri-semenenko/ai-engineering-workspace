@@ -37,6 +37,11 @@ source it used, and reports `TEMPLATE ONLY` or `INCOMPLETE` when what landed
 still holds `{{PLACEHOLDERS}}`. Auth, logs, sessions, and cache are never
 touched.
 
+Changed commands and context files get sibling backups named with
+`.pre-assistant-config.` and a unique suffix. To restore one, close the client
+and copy the reported backup over the named file. Review any settings
+difference against `settings.example.json`, especially `tools` and `hooks`.
+
 The installer does not remove old commands. If upgrading from a version with
 `pr-classify.toml`, inspect any local edits before archiving or removing that
 file; the replacement is `pr-review.toml`.
@@ -91,8 +96,7 @@ delegate trivial work, and do not put two agents on overlapping files.
 
 ## Guardrails
 
-`settings.example.json` ships the sandbox enabled, a read-only
-`run_shell_command` allowlist, and four hooks: a command guard that denies
-irreversible or outbound commands and blocks commits on the default branch, a
-secret-pattern scanner on writes, a protected-file guard for env/key/lockfiles,
-and Prettier-on-write. Rationale in [`../docs/hardening.md`](../docs/hardening.md).
+The template enables the sandbox and allows selected inspection commands.
+Three hooks check shell commands, secret patterns and protected paths.
+Install Bash and jq. A missing or unusable jq causes guarded calls to be denied.
+Enable formatting only in projects whose tools and configuration you trust.

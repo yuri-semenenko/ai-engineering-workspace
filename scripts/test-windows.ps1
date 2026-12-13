@@ -593,11 +593,16 @@ foreach ($hostExe in $Hosts) {
         $sb = Get-Sandbox $HostExe
         Initialize-Persona -HostExe $HostExe -Sandbox $sb
         $fakeHome = Join-Path $sb.Home 'claude'
+        New-Item -ItemType Directory -Force -Path $fakeHome | Out-Null
+        $original = Join-Path $fakeHome 'persona.md'
+        Set-Content -LiteralPath $original -Value 'local edit' -NoNewline
         $r = Invoke-Ps1 -HostExe $HostExe -Script (Join-Path $sb.Repo 'claude-code\scripts\install.windows.ps1') -HomeDir $fakeHome
+        Assert-ProfileBackup $original
         Assert-Ps1Succeeded $r 'claude install.windows.ps1 (Copy)'
 
         $target = Join-Path $fakeHome '.claude'
         Assert-DirExists $target 'installed .claude'
+        Assert-That ((Get-Item -LiteralPath $target -Force).LinkType -notin @('SymbolicLink', 'Junction')) 'Copy mode installed a link'
         Assert-FileExists (Join-Path $target 'CLAUDE.md') 'installed CLAUDE.md'
         Assert-FileExists (Join-Path $target 'settings.json') 'seeded settings.json'
         Assert-FileExists (Join-Path $target 'statusline.sh') 'statusline'
@@ -612,8 +617,7 @@ foreach ($hostExe in $Hosts) {
         Assert-That ($installedSkills -eq $sourceSkills) "installed $installedSkills of $sourceSkills skills"
         Assert-FileExists (Join-Path $target 'agents\independent-review.md') 'independent-review agent'
 
-        # A machine without jq runs the hooks as no-ops, so the installer has to
-        # say so rather than report a clean install.
+        # The installer must tell users when guard decisions fall back.
         if (-not (Get-Command jq -ErrorAction SilentlyContinue)) {
             Assert-That ($r.Output -match 'jq') 'jq is missing but the installer did not warn about it'
         }
@@ -625,8 +629,20 @@ foreach ($hostExe in $Hosts) {
         Initialize-Persona -HostExe $HostExe -Sandbox $sb
         $fakeHome = Join-Path $sb.Home 'codex'
         $codexHome = Join-Path $fakeHome '.codex'
-        $r = Invoke-Ps1 -HostExe $HostExe -Script (Join-Path $sb.Repo 'codex\scripts\install.windows.ps1') -ScriptArgs @('-CodexHome', $codexHome) -HomeDir $fakeHome
+        New-Item -ItemType Directory -Force -Path $codexHome | Out-Null
+        # Top-level, nested and persona targets, as in the Bash test.
+        $edited = @('AGENTS.md', 'skills\adr\SKILL.md', 'references\persona.md') | ForEach-Object { Join-Path $codexHome $_ }
+        foreach ($path in $edited) {
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $path) | Out-Null
+            Set-Content -LiteralPath $path -Value 'local edit' -NoNewline
+        }
+        $installer = Join-Path $sb.Repo 'codex\scripts\install.windows.ps1'
+        $r = Invoke-Ps1 -HostExe $HostExe -Script $installer -ScriptArgs @('-CodexHome', $codexHome) -HomeDir $fakeHome
         Assert-Ps1Succeeded $r 'codex install.windows.ps1'
+        # A second pass over unchanged files must not add backups.
+        $again = Invoke-Ps1 -HostExe $HostExe -Script $installer -ScriptArgs @('-CodexHome', $codexHome) -HomeDir $fakeHome
+        Assert-Ps1Succeeded $again 'codex install (re-run)'
+        foreach ($path in $edited) { Assert-ProfileBackup $path }
         Assert-PersonaOutcome -Result $r -Label 'installed from' -PlaceholderLines -1 -Context "codex filled install [$HostExe]"
 
         Assert-FileExists (Join-Path $codexHome 'AGENTS.md') 'AGENTS.md'
@@ -781,8 +797,15 @@ foreach ($hostExe in $Hosts) {
         $fakeHome = Join-Path $sb.Home 'gemini'
         $geminiHome = Join-Path $fakeHome '.gemini'
         $installer = Join-Path $sb.Repo 'gemini\scripts\install.windows.ps1'
+        New-Item -ItemType Directory -Force -Path $geminiHome | Out-Null
+        $edited = @('GEMINI.md', 'commands\adr.toml') | ForEach-Object { Join-Path $geminiHome $_ }
+        foreach ($path in $edited) {
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $path) | Out-Null
+            Set-Content -LiteralPath $path -Value 'local edit' -NoNewline
+        }
         $r = Invoke-Ps1 -HostExe $HostExe -Script $installer -ScriptArgs @('-GeminiHome', $geminiHome) -HomeDir $fakeHome
         Assert-Ps1Succeeded $r 'gemini install.windows.ps1'
+        foreach ($path in $edited) { Assert-ProfileBackup $path }
         Assert-PersonaOutcome -Result $r -Label 'installed from' -PlaceholderLines -1 -Context "gemini filled install [$HostExe]"
 
         Assert-FileExists (Join-Path $geminiHome 'GEMINI.md') 'GEMINI.md'
@@ -795,28 +818,69 @@ foreach ($hostExe in $Hosts) {
         # Re-running must not clobber a user's edited settings.
         $marker = '{ "sentinel": true }'
         Set-Content -LiteralPath (Join-Path $geminiHome 'settings.json') -Value $marker -NoNewline
-        Assert-Ps1Succeeded (Invoke-Ps1 -HostExe $HostExe -Script $installer -ScriptArgs @('-GeminiHome', $geminiHome) -HomeDir $fakeHome) 'gemini install (re-run)'
+        $again = Invoke-Ps1 -HostExe $HostExe -Script $installer -ScriptArgs @('-GeminiHome', $geminiHome) -HomeDir $fakeHome
+        Assert-Ps1Succeeded $again 'gemini install (re-run)'
+        Assert-That ($again.Output -match 'Review settings') 'missing Gemini settings reminder'
+        Assert-That ($again.Output -notmatch 'earlier version') 'warned about old hooks in current settings'
         $kept = (Get-Content -LiteralPath (Join-Path $geminiHome 'settings.json') -Raw).Trim()
         Assert-That ($kept -eq $marker) 'a second run overwrote existing settings.json'
+        # The second pass met unchanged files and must not add backups.
+        foreach ($path in $edited) { Assert-ProfileBackup $path }
+
+        # Settings kept from an earlier release still carry the fail-open guards.
+        $oldGuard = '{"hooks":{"BeforeTool":[{"hooks":[{"command":"cmd=$(jq -r ''.tool_input.command // empty'')"}]}]}}'
+        Set-Content -LiteralPath (Join-Path $geminiHome 'settings.json') -Value $oldGuard -NoNewline
+        $old = Invoke-Ps1 -HostExe $HostExe -Script $installer -ScriptArgs @('-GeminiHome', $geminiHome) -HomeDir $fakeHome
+        Assert-Ps1Succeeded $old 'gemini install over old settings'
+        Assert-That ($old.Output -match 'earlier version') 'no warning for old fail-open Gemini hooks'
     }
 }
 
+function Assert-ProfileBackup {
+    param([string]$Path)
+    $saved = @(Get-ChildItem -LiteralPath (Split-Path -Parent $Path) -Filter "$(Split-Path -Leaf $Path).pre-assistant-config.*")
+    Assert-That ($saved.Count -eq 1) "expected one backup for $Path"
+    Assert-That ((Get-Content -Raw -LiteralPath $saved[0].FullName) -eq 'local edit') "wrong backup for $Path"
+    Assert-That ((Get-Content -Raw -LiteralPath $Path) -ne 'local edit') "no update for $Path"
+}
+
 Add-Check 'install-claude-rerun' {
-    # A re-run must back the old tree up rather than nest a copy inside it, and
-    # back-to-back runs must not collide on the backup name: the timestamp there
-    # has second resolution, so it carries a random tail.
+    # In-place copies preserve the active settings and back up changed files.
     $sb = New-RepoSandbox -Label 'claude rerun'
     $fakeHome = Join-Path $sb.Home 'claude'
     $installer = Join-Path $sb.Repo 'claude-code\scripts\install.windows.ps1'
     Initialize-Persona -HostExe $PrimaryHost -Sandbox $sb
+    $settings = Join-Path $fakeHome '.claude\settings.json'
+    $installedProfile = Join-Path $fakeHome '.claude\CLAUDE.md'
+    Set-Content -LiteralPath (Join-Path $sb.Repo 'claude-code\.claude\history.jsonl') -Value 'fixture'
     foreach ($pass in 1, 2, 3) {
-        Assert-Ps1Succeeded (Invoke-Ps1 -HostExe $PrimaryHost -Script $installer -HomeDir $fakeHome) "install pass $pass"
+        if ($pass -eq 2) {
+            Set-Content -LiteralPath $settings -Value '{}' -NoNewline
+            Set-Content -LiteralPath $installedProfile -Value 'local edit' -NoNewline
+        }
+        $again = Invoke-Ps1 -HostExe $PrimaryHost -Script $installer -HomeDir $fakeHome
+        Assert-Ps1Succeeded $again "install pass $pass"
+        if ($pass -gt 1) {
+            Assert-That ($again.Output -match 'Review settings') 'missing Claude settings reminder'
+            Assert-That ($again.Output -notmatch 'earlier version') 'warned about old hooks in current settings'
+        }
     }
+
+    # Settings kept from an earlier release still carry the fail-open guards.
+    $oldGuard = '{"hooks":{"PreToolUse":[{"hooks":[{"command":"cmd=$(jq -r ''.tool_input.command // empty'')"}]}]}}'
+    Set-Content -LiteralPath $settings -Value $oldGuard -NoNewline
+    $old = Invoke-Ps1 -HostExe $PrimaryHost -Script $installer -HomeDir $fakeHome
+    Assert-Ps1Succeeded $old 'install over old settings'
+    Assert-That ($old.Output -match 'earlier version') 'no warning for old fail-open hooks'
+    Assert-That ((Get-Content -Raw -LiteralPath $settings) -eq $oldGuard) 'install changed old settings'
+    Set-Content -LiteralPath $settings -Value '{}' -NoNewline
 
     Assert-FileExists (Join-Path $fakeHome '.claude\CLAUDE.md') 'reinstalled CLAUDE.md'
     Assert-That (-not (Test-Path -LiteralPath (Join-Path $fakeHome '.claude\.claude'))) 'a re-run nested .claude inside itself'
-    $backups = @(Get-ChildItem -LiteralPath $fakeHome -Filter '.claude.backup.*' -Force)
-    Assert-That ($backups.Count -eq 2) "expected 2 backups after 3 installs, found $($backups.Count)"
+    Assert-ProfileBackup $installedProfile
+    Assert-That ((Get-Content -Raw -LiteralPath $settings) -eq '{}') 'reinstall changed settings'
+    Assert-That (-not (Test-Path -LiteralPath (Join-Path $fakeHome '.claude\history.jsonl'))) 'copied runtime state'
+    Assert-That (-not (Test-Path -LiteralPath (Join-Path $sb.Repo 'claude-code\.claude\settings.json'))) 'wrote settings into source'
 }
 
 Add-Check 'install-claude-symlink' {
@@ -838,6 +902,26 @@ Add-Check 'install-claude-symlink' {
     # Drop the link before the sandbox is cleaned up, so no recursive delete
     # can walk through it.
     [IO.Directory]::Delete($target)
+}
+
+Add-Check 'install-claude-refuses-link' {
+    # PowerShell half of the Bash "copy mode wrote through a linked home" case.
+    # A junction needs no privilege, so this runs on every Windows host.
+    $sb = New-RepoSandbox -Label 'claude linked home'
+    $fakeHome = Join-Path $sb.Home 'claude'
+    Initialize-Persona -HostExe $PrimaryHost -Sandbox $sb
+    $elsewhere = Join-Path $sb.Home 'linked profile'
+    New-Item -ItemType Directory -Force -Path $elsewhere, $fakeHome | Out-Null
+    $target = Join-Path $fakeHome '.claude'
+    New-Item -ItemType Junction -Path $target -Target $elsewhere | Out-Null
+    try {
+        $r = Invoke-Ps1 -HostExe $PrimaryHost -Script (Join-Path $sb.Repo 'claude-code\scripts\install.windows.ps1') -HomeDir $fakeHome
+        Assert-That ($r.ExitCode -ne 0) 'copy mode wrote through a linked home'
+        Assert-That ($r.Output -match 'Existing link') "unexpected refusal: $($r.Output)"
+        Assert-That (@(Get-ChildItem -LiteralPath $elsewhere -Force).Count -eq 0) 'copy mode wrote into the link target'
+    } finally {
+        [IO.Directory]::Delete($target)
+    }
 }
 
 Add-Check 'install-claude-first-run' {
@@ -942,7 +1026,7 @@ Add-Check 'hook-scripts' {
         Skip-Check 'no bash on PATH (Git for Windows provides it)'
     }
     if (-not (Get-Command jq -ErrorAction SilentlyContinue)) {
-        Skip-Check 'no jq on PATH: the statusline and every guardrail hook in settings.example.json parse stdin with jq and degrade to a silent no-op without it'
+        Skip-Check 'no jq on PATH for the normal hook checks'
     }
 
     $sb = Get-Sandbox $PrimaryHost
@@ -1009,6 +1093,12 @@ Add-Check 'hook-scripts-without-jq' {
             $env:TMPDIR = $previousTmp
         }
     }
+}
+
+Add-Check 'guard-decisions' {
+    $cases = ConvertTo-BashPath (Join-Path $RepoRoot 'scripts\test-guard-decisions.sh')
+    $output = (& bash $cases 2>&1 | Out-String)
+    Assert-That ($LASTEXITCODE -eq 0) "test-guard-decisions.sh exited $LASTEXITCODE : $output"
 }
 
 Add-Check 'workflow-model-guard' {
