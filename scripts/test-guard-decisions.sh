@@ -56,3 +56,14 @@ for file in claude-code/.claude/settings.example.json gemini/settings.example.js
     echo "ok - $name"
   done < <(printf '%s\n' "$names" | tr '|' '\n')
 done
+
+# Global settings must leave project execution and Git mutations to the user.
+jq -e '
+  (.permissions.ask | index("Bash(git commit:*)") != null) and
+  (.permissions.allow | all(.[];
+    . == "Bash(npm --version)" or . == "Bash(npm -v)" or
+    (test("^Bash[(](npm |npx|tsc|vitest|eslint|prettier|git (add|switch|commit|fetch))") | not)))
+' claude-code/.claude/settings.example.json >/dev/null
+for file in claude-code/.claude/settings.example.json gemini/settings.example.json; do
+  jq -e 'all(.hooks[][] .hooks[].command; contains("prettier") | not)' "$file" >/dev/null
+done

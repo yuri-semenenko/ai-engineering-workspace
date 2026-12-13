@@ -20,7 +20,6 @@
       "run_shell_command(stat)",
       "run_shell_command(rg)",
       "run_shell_command(grep)",
-      "run_shell_command(find)",
       "run_shell_command(jq)"
     ]
   },
@@ -48,18 +47,6 @@
             "type": "command",
             "name": "protected-file-guard",
             "command": "f=$(jq -sej 'select(length==1) | .[0].tool_input | select(type==\"object\" and length>0) | (.file_path // .path) | select(type==\"string\" and length>0) | gsub(\"\\\\\\\\\";\"/\")' 2>/dev/null) || { printf '%s\\n' '{\"decision\":\"deny\",\"reason\":\"Guard unavailable. Check jq and the tool input before retrying.\"}'; exit 0; }; b=${f##*/}; case \"$b\" in .env.example|.env.sample|.env.template|.env.*.example) exit 0;; esac; case \"$b\" in .env|.env.*|*.pem|*.key|id_rsa|id_ed25519|*.p12|*.keystore|package-lock.json|npm-shrinkwrap.json|yarn.lock|pnpm-lock.yaml|bun.lock|bun.lockb) printf '%s\\n' '{\"decision\":\"deny\",\"reason\":\"Protected file. Check secrets and regenerate lockfiles with the package manager.\"}'; exit 0;; esac; exit 0"
-          }
-        ]
-      }
-    ],
-    "AfterTool": [
-      {
-        "matcher": "write_file|replace|edit",
-        "hooks": [
-          {
-            "type": "command",
-            "name": "prettier-on-write",
-            "command": "f=$(jq -r '.tool_input.file_path // .tool_input.path // empty' 2>/dev/null); [ -n \"$f\" ] || exit 0; case \"$f\" in *.ts|*.tsx|*.js|*.jsx|*.mjs|*.cjs|*.json|*.css|*.scss|*.html|*.md|*.mdx|*.yaml|*.yml) ;; *) exit 0;; esac; npx --no-install prettier --find-config-path \"$f\" >/dev/null 2>&1 || exit 0; npx --no-install prettier --write --ignore-unknown \"$f\" >/dev/null 2>&1 || true; exit 0"
           }
         ]
       }
