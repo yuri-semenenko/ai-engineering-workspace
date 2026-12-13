@@ -602,6 +602,7 @@ foreach ($hostExe in $Hosts) {
 
         $target = Join-Path $fakeHome '.claude'
         Assert-DirExists $target 'installed .claude'
+        Assert-That ((Get-Item -LiteralPath $target -Force).LinkType -notin @('SymbolicLink', 'Junction')) 'Copy mode installed a link'
         Assert-FileExists (Join-Path $target 'CLAUDE.md') 'installed CLAUDE.md'
         Assert-FileExists (Join-Path $target 'settings.json') 'seeded settings.json'
         Assert-FileExists (Join-Path $target 'statusline.sh') 'statusline'
@@ -629,11 +630,19 @@ foreach ($hostExe in $Hosts) {
         $fakeHome = Join-Path $sb.Home 'codex'
         $codexHome = Join-Path $fakeHome '.codex'
         New-Item -ItemType Directory -Force -Path $codexHome | Out-Null
-        $original = Join-Path $codexHome 'AGENTS.md'
-        Set-Content -LiteralPath $original -Value 'local edit' -NoNewline
-        $r = Invoke-Ps1 -HostExe $HostExe -Script (Join-Path $sb.Repo 'codex\scripts\install.windows.ps1') -ScriptArgs @('-CodexHome', $codexHome) -HomeDir $fakeHome
-        Assert-ProfileBackup $original
+        # Top-level, nested and persona targets, as in the Bash test.
+        $edited = @('AGENTS.md', 'skills\adr\SKILL.md', 'references\persona.md') | ForEach-Object { Join-Path $codexHome $_ }
+        foreach ($path in $edited) {
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $path) | Out-Null
+            Set-Content -LiteralPath $path -Value 'local edit' -NoNewline
+        }
+        $installer = Join-Path $sb.Repo 'codex\scripts\install.windows.ps1'
+        $r = Invoke-Ps1 -HostExe $HostExe -Script $installer -ScriptArgs @('-CodexHome', $codexHome) -HomeDir $fakeHome
         Assert-Ps1Succeeded $r 'codex install.windows.ps1'
+        # A second pass over unchanged files must not add backups.
+        $again = Invoke-Ps1 -HostExe $HostExe -Script $installer -ScriptArgs @('-CodexHome', $codexHome) -HomeDir $fakeHome
+        Assert-Ps1Succeeded $again 'codex install (re-run)'
+        foreach ($path in $edited) { Assert-ProfileBackup $path }
         Assert-PersonaOutcome -Result $r -Label 'installed from' -PlaceholderLines -1 -Context "codex filled install [$HostExe]"
 
         Assert-FileExists (Join-Path $codexHome 'AGENTS.md') 'AGENTS.md'
@@ -789,11 +798,14 @@ foreach ($hostExe in $Hosts) {
         $geminiHome = Join-Path $fakeHome '.gemini'
         $installer = Join-Path $sb.Repo 'gemini\scripts\install.windows.ps1'
         New-Item -ItemType Directory -Force -Path $geminiHome | Out-Null
-        $original = Join-Path $geminiHome 'GEMINI.md'
-        Set-Content -LiteralPath $original -Value 'local edit' -NoNewline
+        $edited = @('GEMINI.md', 'commands\adr.toml') | ForEach-Object { Join-Path $geminiHome $_ }
+        foreach ($path in $edited) {
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $path) | Out-Null
+            Set-Content -LiteralPath $path -Value 'local edit' -NoNewline
+        }
         $r = Invoke-Ps1 -HostExe $HostExe -Script $installer -ScriptArgs @('-GeminiHome', $geminiHome) -HomeDir $fakeHome
-        Assert-ProfileBackup $original
         Assert-Ps1Succeeded $r 'gemini install.windows.ps1'
+        foreach ($path in $edited) { Assert-ProfileBackup $path }
         Assert-PersonaOutcome -Result $r -Label 'installed from' -PlaceholderLines -1 -Context "gemini filled install [$HostExe]"
 
         Assert-FileExists (Join-Path $geminiHome 'GEMINI.md') 'GEMINI.md'
@@ -812,6 +824,8 @@ foreach ($hostExe in $Hosts) {
         Assert-That ($again.Output -notmatch 'earlier version') 'warned about old hooks in current settings'
         $kept = (Get-Content -LiteralPath (Join-Path $geminiHome 'settings.json') -Raw).Trim()
         Assert-That ($kept -eq $marker) 'a second run overwrote existing settings.json'
+        # The second pass met unchanged files and must not add backups.
+        foreach ($path in $edited) { Assert-ProfileBackup $path }
 
         # Settings kept from an earlier release still carry the fail-open guards.
         $oldGuard = '{"hooks":{"BeforeTool":[{"hooks":[{"command":"cmd=$(jq -r ''.tool_input.command // empty'')"}]}]}}'

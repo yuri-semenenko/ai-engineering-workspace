@@ -187,7 +187,11 @@ if grep -qx 'source edit' "$host/.claude/statusline.sh"; then exit 1; fi
 
 dev="$TEST_ROOT/development home"
 HOME="$dev" bash "$REPO/claude-code/scripts/install.macos-linux.sh" --symlink > "$host/dev" 2>&1
-[ -L "$dev/.claude" ]
+if [ ! -L "$dev/.claude" ]; then
+  # Git Bash without symlink privilege makes ln -s copy instead of link.
+  echo "symlink mode did not create a link at $dev/.claude" >&2
+  exit 1
+fi
 if HOME="$dev" bash "$REPO/claude-code/scripts/install.macos-linux.sh" > "$host/rerun" 2>&1; then
   echo 'copy mode wrote through a linked home' >&2
   exit 1
