@@ -23,7 +23,22 @@ REPO_ROOT="$(cd "$CONFIG_DIR/.." && pwd)"
 PERSONA_DIR="$REPO_ROOT/persona"
 TARGET_DIR="$HOME/.claude"
 
+source_dir="$CONFIG_DIR/.claude"
+case "$#" in
+  0) mode=copy ;;
+  1) [ "$1" = --symlink ] || { echo "Usage: $0 [--symlink]" >&2; exit 2; }; mode=symlink ;;
+  *) echo "Usage: $0 [--symlink]" >&2; exit 2 ;;
+esac
+umask 077
 mkdir -p "$HOME"
+if [ "$mode" = copy ] && [ -L "$TARGET_DIR" ]; then
+  echo "Existing link at $TARGET_DIR. Follow the migration steps in claude-code/README.md." >&2
+  exit 1
+fi
+if [ "$mode" = symlink ] && { [ -e "$TARGET_DIR" ] || [ -L "$TARGET_DIR" ]; }; then
+  echo "Symlink mode requires an unused target. Existing profile left in place." >&2
+  exit 1
+fi
 
 # --- 1. Persona: generate the user's own files on first install ---------------
 # create-persona.sh prompts when stdin is a TTY and accepts defaults otherwise.
@@ -32,32 +47,41 @@ if [ ! -f "$PERSONA_DIR/CLAUDE.md" ]; then
   bash "$REPO_ROOT/scripts/create-persona.sh"
 fi
 
-# --- 2. Symlink the .claude tree (skills, agents, hooks, statusline) ----------
-if [ -e "$TARGET_DIR" ] || [ -L "$TARGET_DIR" ]; then
-  if [ -L "$TARGET_DIR" ] && [ "$(readlink "$TARGET_DIR")" = "$CONFIG_DIR/.claude" ]; then
-    echo "Claude config symlink already points to this repository."
-  else
-    # Random tail: the timestamp alone collides when the installer runs twice
-    # in the same second, and mv onto an existing directory nests instead of
-    # replacing.
-    backup="$HOME/.claude.backup.$(date +%Y%m%d%H%M%S)-$(printf '%04d' $((RANDOM % 10000)))"
-    mv "$TARGET_DIR" "$backup"
-    ln -s "$CONFIG_DIR/.claude" "$TARGET_DIR"
-    echo "Moved previous Claude config to $backup."
-  fi
+# Copy only package assets. Existing settings and runtime state stay in place.
+if [ "$mode" = symlink ]; then
+  echo "WARNING: development link. Changes in this checkout affect the active profile." >&2
+  ln -s "$source_dir" "$TARGET_DIR"
 else
-  ln -s "$CONFIG_DIR/.claude" "$TARGET_DIR"
+  mkdir -p "$TARGET_DIR"
+  for dir in agents hooks memory-seed.example skills; do
+    if [ -L "$TARGET_DIR/$dir" ] || [ -L "$source_dir/$dir" ]; then
+      echo "Refusing linked directory: $dir" >&2
+      exit 1
+    fi
+    mkdir -p "$TARGET_DIR/$dir"
+  done
+  for src in "$source_dir"/agents/*.md "$source_dir"/hooks/*.sh \
+             "$source_dir"/memory-seed.example/*.md "$source_dir"/skills/*/*.md \
+             "$source_dir"/statusline.sh "$source_dir"/settings.example.json; do
+    relative="${src#"$source_dir"/}"
+    case "$relative" in skills/synced/*) continue ;; esac
+    parent="$(dirname "$relative")"
+    if [ -L "$src" ] || [ -L "$source_dir/$parent" ] || [ -L "$TARGET_DIR/$parent" ]; then
+      echo "Refusing linked profile asset: $relative" >&2
+      exit 1
+    fi
+    mkdir -p "$TARGET_DIR/$parent"
+    install_file "$src" "$TARGET_DIR/$relative"
+  done
 fi
 
-# --- 3. Provision user-specific files (gitignored, live inside the symlink) ---
-# CLAUDE.md is read from ~/.claude/CLAUDE.md; the full persona.md sits at ~/.
-cp "$PERSONA_DIR/CLAUDE.md" "$CONFIG_DIR/.claude/CLAUDE.md"
-[ -f "$PERSONA_DIR/persona.md" ] && install_file "$PERSONA_DIR/persona.md" "$HOME/persona.md"
-
-# settings.json is user-owned; seed it from the example only if absent.
-if [ ! -f "$CONFIG_DIR/.claude/settings.json" ]; then
-  cp "$CONFIG_DIR/.claude/settings.example.json" "$CONFIG_DIR/.claude/settings.json"
-  echo "Seeded settings.json from settings.example.json (edit freely; it is gitignored)."
+install_file "$PERSONA_DIR/CLAUDE.md" "$TARGET_DIR/CLAUDE.md"
+if [ -f "$PERSONA_DIR/persona.md" ]; then
+  install_file "$PERSONA_DIR/persona.md" "$HOME/persona.md"
+fi
+if [ ! -e "$TARGET_DIR/settings.json" ]; then
+  install_file "$source_dir/settings.example.json" "$TARGET_DIR/settings.json"
+  echo "Seeded settings.json from settings.example.json."
 fi
 
 echo "Claude config installed."

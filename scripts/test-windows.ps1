@@ -821,21 +821,28 @@ function Assert-ProfileBackup {
 }
 
 Add-Check 'install-claude-rerun' {
-    # A re-run must back the old tree up rather than nest a copy inside it, and
-    # back-to-back runs must not collide on the backup name: the timestamp there
-    # has second resolution, so it carries a random tail.
+    # In-place copies preserve the active settings and back up changed files.
     $sb = New-RepoSandbox -Label 'claude rerun'
     $fakeHome = Join-Path $sb.Home 'claude'
     $installer = Join-Path $sb.Repo 'claude-code\scripts\install.windows.ps1'
     Initialize-Persona -HostExe $PrimaryHost -Sandbox $sb
+    $settings = Join-Path $fakeHome '.claude\settings.json'
+    $installedProfile = Join-Path $fakeHome '.claude\CLAUDE.md'
+    Set-Content -LiteralPath (Join-Path $sb.Repo 'claude-code\.claude\history.jsonl') -Value 'fixture'
     foreach ($pass in 1, 2, 3) {
+        if ($pass -eq 2) {
+            Set-Content -LiteralPath $settings -Value '{}' -NoNewline
+            Set-Content -LiteralPath $installedProfile -Value 'local edit' -NoNewline
+        }
         Assert-Ps1Succeeded (Invoke-Ps1 -HostExe $PrimaryHost -Script $installer -HomeDir $fakeHome) "install pass $pass"
     }
 
     Assert-FileExists (Join-Path $fakeHome '.claude\CLAUDE.md') 'reinstalled CLAUDE.md'
     Assert-That (-not (Test-Path -LiteralPath (Join-Path $fakeHome '.claude\.claude'))) 'a re-run nested .claude inside itself'
-    $backups = @(Get-ChildItem -LiteralPath $fakeHome -Filter '.claude.backup.*' -Force)
-    Assert-That ($backups.Count -eq 2) "expected 2 backups after 3 installs, found $($backups.Count)"
+    Assert-ProfileBackup $installedProfile
+    Assert-That ((Get-Content -Raw -LiteralPath $settings) -eq '{}') 'reinstall changed settings'
+    Assert-That (-not (Test-Path -LiteralPath (Join-Path $fakeHome '.claude\history.jsonl'))) 'copied runtime state'
+    Assert-That (-not (Test-Path -LiteralPath (Join-Path $sb.Repo 'claude-code\.claude\settings.json'))) 'wrote settings into source'
 }
 
 Add-Check 'install-claude-symlink' {

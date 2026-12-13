@@ -38,18 +38,11 @@ function Test-IsReparsePoint {
     return [bool]($item.Attributes -band [IO.FileAttributes]::ReparsePoint)
 }
 
-function Backup-ExistingPath {
-    param([string]$Path)
-
-    if (Test-Path -LiteralPath $Path) {
-        # Random tail: the timestamp alone collides when the installer runs
-        # twice in the same second, and Move-Item onto an existing backup is a
-        # hard error.
-        $stamp = '{0}-{1:D4}' -f (Get-Date -Format 'yyyyMMddHHmmss'), (Get-Random -Maximum 10000)
-        $backup = "$Path.backup.$stamp"
-        Move-Item -LiteralPath $Path -Destination $backup
-        Write-Host "Moved existing path to $backup"
-    }
+if ($Mode -eq 'Copy' -and (Test-IsReparsePoint $TargetClaude)) {
+    throw 'Existing link. Follow the migration steps in claude-code/README.md.'
+}
+if ($Mode -eq 'Symlink' -and (Test-Path -LiteralPath $TargetClaude)) {
+    throw 'Symlink mode requires an unused target. Existing profile left in place.'
 }
 
 if (-not (Test-Path -LiteralPath $SourceClaude)) {
@@ -64,36 +57,49 @@ if (-not (Test-Path -LiteralPath (Join-Path $PersonaDir 'CLAUDE.md'))) {
     & powershell -NoProfile -File (Join-Path $RepoRoot 'scripts\create-persona.ps1')
 }
 
-# --- 2. Provision user-specific files into the source tree (gitignored) -------
-Copy-Item -LiteralPath (Join-Path $PersonaDir 'CLAUDE.md') -Destination (Join-Path $SourceClaude 'CLAUDE.md') -Force
+# Copy only package assets. Existing settings and runtime state stay in place.
+if ($Mode -eq 'Symlink') {
+    Write-Warning 'Development link. Changes in this checkout affect the active profile.'
+    try {
+        New-Item -ItemType SymbolicLink -Path $TargetClaude -Target $SourceClaude | Out-Null
+    } catch {
+        throw 'Could not create symlink. Enable Developer Mode or use Copy mode.'
+    }
+} else {
+    New-Item -ItemType Directory -Force -Path $TargetClaude | Out-Null
+    foreach ($name in 'statusline.sh', 'settings.example.json') {
+        Install-File (Join-Path $SourceClaude $name) (Join-Path $TargetClaude $name)
+    }
+    foreach ($name in 'agents', 'hooks', 'memory-seed.example', 'skills') {
+        $src = Join-Path $SourceClaude $name
+        $dst = Join-Path $TargetClaude $name
+        if ((Test-IsReparsePoint $src) -or (Test-IsReparsePoint $dst)) { throw "Refusing linked directory: $name" }
+        New-Item -ItemType Directory -Force -Path $dst | Out-Null
+        $dirs = if ($name -eq 'skills') {
+            Get-ChildItem -LiteralPath $src -Directory | Where-Object { $_.Name -ne 'synced' }
+        } else { Get-Item -LiteralPath $src }
+        $pattern = if ($name -eq 'hooks') { '*.sh' } else { '*.md' }
+        foreach ($dir in $dirs) {
+            $dest = if ($name -eq 'skills') { Join-Path $dst $dir.Name } else { $dst }
+            if ((Test-IsReparsePoint $dir.FullName) -or (Test-IsReparsePoint $dest)) { throw "Refusing linked directory: $dest" }
+            New-Item -ItemType Directory -Force -Path $dest | Out-Null
+            foreach ($file in Get-ChildItem -LiteralPath $dir.FullName -File -Filter $pattern) {
+                if (Test-IsReparsePoint $file.FullName) { throw "Refusing linked asset: $file" }
+                Install-File $file.FullName (Join-Path $dest $file.Name)
+            }
+        }
+    }
+}
+
+Install-File (Join-Path $PersonaDir 'CLAUDE.md') (Join-Path $TargetClaude 'CLAUDE.md')
 $personaFull = Join-Path $PersonaDir 'persona.md'
 if (Test-Path -LiteralPath $personaFull) {
     Install-File $personaFull (Join-Path $HOME 'persona.md')
 }
-$settings = Join-Path $SourceClaude 'settings.json'
+$settings = Join-Path $TargetClaude 'settings.json'
 if (-not (Test-Path -LiteralPath $settings)) {
-    Copy-Item -LiteralPath (Join-Path $SourceClaude 'settings.example.json') -Destination $settings -Force
-    Write-Host 'Seeded settings.json from settings.example.json (edit freely; it is gitignored).'
-}
-
-# --- 3. Symlink or copy the .claude tree --------------------------------------
-if ($Mode -eq 'Symlink') {
-    if (Test-Path -LiteralPath $TargetClaude) {
-        if (Test-IsReparsePoint -Path $TargetClaude) {
-            Remove-Item -LiteralPath $TargetClaude -Force
-        } else {
-            Backup-ExistingPath -Path $TargetClaude
-        }
-    }
-
-    try {
-        New-Item -ItemType SymbolicLink -Path $TargetClaude -Target $SourceClaude | Out-Null
-    } catch {
-        throw "Could not create symlink. Re-run as Administrator, enable Developer Mode, or use the default Copy mode."
-    }
-} else {
-    Backup-ExistingPath -Path $TargetClaude
-    Copy-Item -Path $SourceClaude -Destination $TargetClaude -Recurse -Force
+    Install-File (Join-Path $SourceClaude 'settings.example.json') $settings
+    Write-Host 'Seeded settings.json from settings.example.json.'
 }
 
 Write-Host "Claude config installed in $Mode mode."

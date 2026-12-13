@@ -64,7 +64,7 @@ jobs:
         run: |
           home="$(mktemp -d)"
           HOME="$home" bash claude-code/scripts/install.macos-linux.sh < /dev/null
-          test -L "$home/.claude"
+          test -d "$home/.claude" && test ! -L "$home/.claude"
           test -f "$home/.claude/CLAUDE.md"
           test -f "$home/.claude/settings.json"
           test -f "$home/persona.md"
