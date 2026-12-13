@@ -100,3 +100,7 @@ echo "Context target: $TARGET_CONTEXT (GEMINI.md, always-on persona)"
 echo "Commands target: $TARGET_COMMANDS ($(ls -1 "$TARGET_COMMANDS"/*.toml 2>/dev/null | wc -l | tr -d ' ') process commands)"
 echo "Settings target: $TARGET_SETTINGS (tool allowlist + guardrail hooks + sandbox)"
 echo "Runtime state, auth, logs, sessions, telemetry, and cache files were not copied."
+
+if ! jq -ne 'true' >/dev/null 2>&1; then
+  echo "WARNING: jq is missing or unusable. The hooks will deny guarded operations until jq works." >&2
+fi

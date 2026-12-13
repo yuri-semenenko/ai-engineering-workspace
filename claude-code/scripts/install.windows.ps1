@@ -85,10 +85,16 @@ Write-Host "Claude config installed in $Mode mode."
 Write-Host "Claude config target: $TargetClaude"
 Write-Host "Codex references are provisioned separately by codex\scripts\install.windows.ps1."
 
-# The hooks and statusline are shell scripts that read their input with jq. Say
-# so at install time: a missing dependency turns the guardrails into no-ops
-# rather than into an error.
-$missing = @('bash', 'jq') | Where-Object { -not (Get-Command $_ -ErrorAction SilentlyContinue) }
-if ($missing) {
-    Write-Warning ("Not on PATH: {0}. The hooks and statusline are shell scripts that parse their input with jq, so until both exist the branch guard, secret scan, and protected-path guard do nothing at all. Git for Windows provides bash; for jq: winget install jqlang.jq" -f ($missing -join ', '))
+if (-not (Get-Command bash -ErrorAction SilentlyContinue)) {
+    Write-Warning 'Guard scripts require Bash. Install Git for Windows.'
+}
+$jqReady = $false
+if (Get-Command jq -ErrorAction SilentlyContinue) {
+    try {
+        $null = & jq -ne true
+        $jqReady = ($LASTEXITCODE -eq 0)
+    } catch { $jqReady = $false }
+}
+if (-not $jqReady) {
+    Write-Warning 'jq is missing or unusable. The hooks will ask for confirmation until jq works.'
 }

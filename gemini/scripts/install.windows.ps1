@@ -82,3 +82,17 @@ Write-Host "Context target: $TargetContext (GEMINI.md, always-on persona)"
 Write-Host "Commands target: $TargetCommands"
 Write-Host "Settings target: $TargetSettings (tool allowlist + guardrail hooks + sandbox)"
 Write-Host "Runtime state, auth, logs, sessions, telemetry, and cache files were not copied."
+
+if (-not (Get-Command bash -ErrorAction SilentlyContinue)) {
+    Write-Warning 'Guard scripts require Bash. Install Git for Windows.'
+}
+$jqReady = $false
+if (Get-Command jq -ErrorAction SilentlyContinue) {
+    try {
+        $null = & jq -ne true
+        $jqReady = ($LASTEXITCODE -eq 0)
+    } catch { $jqReady = $false }
+}
+if (-not $jqReady) {
+    Write-Warning 'jq is missing or unusable. The hooks will deny guarded operations until jq works.'
+}

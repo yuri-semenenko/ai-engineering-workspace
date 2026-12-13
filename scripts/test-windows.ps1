@@ -612,8 +612,7 @@ foreach ($hostExe in $Hosts) {
         Assert-That ($installedSkills -eq $sourceSkills) "installed $installedSkills of $sourceSkills skills"
         Assert-FileExists (Join-Path $target 'agents\independent-review.md') 'independent-review agent'
 
-        # A machine without jq runs the hooks as no-ops, so the installer has to
-        # say so rather than report a clean install.
+        # The installer must tell users when guard decisions fall back.
         if (-not (Get-Command jq -ErrorAction SilentlyContinue)) {
             Assert-That ($r.Output -match 'jq') 'jq is missing but the installer did not warn about it'
         }
@@ -942,7 +941,7 @@ Add-Check 'hook-scripts' {
         Skip-Check 'no bash on PATH (Git for Windows provides it)'
     }
     if (-not (Get-Command jq -ErrorAction SilentlyContinue)) {
-        Skip-Check 'no jq on PATH: the statusline and every guardrail hook in settings.example.json parse stdin with jq and degrade to a silent no-op without it'
+        Skip-Check 'no jq on PATH for the normal hook checks'
     }
 
     $sb = Get-Sandbox $PrimaryHost
@@ -1009,6 +1008,12 @@ Add-Check 'hook-scripts-without-jq' {
             $env:TMPDIR = $previousTmp
         }
     }
+}
+
+Add-Check 'guard-decisions' {
+    $cases = ConvertTo-BashPath (Join-Path $RepoRoot 'scripts\test-guard-decisions.sh')
+    $output = (& bash $cases 2>&1 | Out-String)
+    Assert-That ($LASTEXITCODE -eq 0) "test-guard-decisions.sh exited $LASTEXITCODE : $output"
 }
 
 Add-Check 'workflow-model-guard' {
