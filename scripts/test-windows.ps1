@@ -593,7 +593,11 @@ foreach ($hostExe in $Hosts) {
         $sb = Get-Sandbox $HostExe
         Initialize-Persona -HostExe $HostExe -Sandbox $sb
         $fakeHome = Join-Path $sb.Home 'claude'
+        New-Item -ItemType Directory -Force -Path $fakeHome | Out-Null
+        $original = Join-Path $fakeHome 'persona.md'
+        Set-Content -LiteralPath $original -Value 'local edit' -NoNewline
         $r = Invoke-Ps1 -HostExe $HostExe -Script (Join-Path $sb.Repo 'claude-code\scripts\install.windows.ps1') -HomeDir $fakeHome
+        Assert-ProfileBackup $original
         Assert-Ps1Succeeded $r 'claude install.windows.ps1 (Copy)'
 
         $target = Join-Path $fakeHome '.claude'
@@ -624,7 +628,11 @@ foreach ($hostExe in $Hosts) {
         Initialize-Persona -HostExe $HostExe -Sandbox $sb
         $fakeHome = Join-Path $sb.Home 'codex'
         $codexHome = Join-Path $fakeHome '.codex'
+        New-Item -ItemType Directory -Force -Path $codexHome | Out-Null
+        $original = Join-Path $codexHome 'AGENTS.md'
+        Set-Content -LiteralPath $original -Value 'local edit' -NoNewline
         $r = Invoke-Ps1 -HostExe $HostExe -Script (Join-Path $sb.Repo 'codex\scripts\install.windows.ps1') -ScriptArgs @('-CodexHome', $codexHome) -HomeDir $fakeHome
+        Assert-ProfileBackup $original
         Assert-Ps1Succeeded $r 'codex install.windows.ps1'
         Assert-PersonaOutcome -Result $r -Label 'installed from' -PlaceholderLines -1 -Context "codex filled install [$HostExe]"
 
@@ -780,7 +788,11 @@ foreach ($hostExe in $Hosts) {
         $fakeHome = Join-Path $sb.Home 'gemini'
         $geminiHome = Join-Path $fakeHome '.gemini'
         $installer = Join-Path $sb.Repo 'gemini\scripts\install.windows.ps1'
+        New-Item -ItemType Directory -Force -Path $geminiHome | Out-Null
+        $original = Join-Path $geminiHome 'GEMINI.md'
+        Set-Content -LiteralPath $original -Value 'local edit' -NoNewline
         $r = Invoke-Ps1 -HostExe $HostExe -Script $installer -ScriptArgs @('-GeminiHome', $geminiHome) -HomeDir $fakeHome
+        Assert-ProfileBackup $original
         Assert-Ps1Succeeded $r 'gemini install.windows.ps1'
         Assert-PersonaOutcome -Result $r -Label 'installed from' -PlaceholderLines -1 -Context "gemini filled install [$HostExe]"
 
@@ -798,6 +810,14 @@ foreach ($hostExe in $Hosts) {
         $kept = (Get-Content -LiteralPath (Join-Path $geminiHome 'settings.json') -Raw).Trim()
         Assert-That ($kept -eq $marker) 'a second run overwrote existing settings.json'
     }
+}
+
+function Assert-ProfileBackup {
+    param([string]$Path)
+    $saved = @(Get-ChildItem -LiteralPath (Split-Path -Parent $Path) -Filter "$(Split-Path -Leaf $Path).pre-assistant-config.*")
+    Assert-That ($saved.Count -eq 1) "expected one backup for $Path"
+    Assert-That ((Get-Content -Raw -LiteralPath $saved[0].FullName) -eq 'local edit') "wrong backup for $Path"
+    Assert-That ((Get-Content -Raw -LiteralPath $Path) -ne 'local edit') "no update for $Path"
 }
 
 Add-Check 'install-claude-rerun' {

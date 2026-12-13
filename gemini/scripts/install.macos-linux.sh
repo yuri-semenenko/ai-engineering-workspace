@@ -1,6 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Keep a private sibling copy before replacing a different local file.
+install_file() {
+  local src="$1" dst="$2" backup
+  if [ -L "$dst" ] || { [ -e "$dst" ] && [ ! -f "$dst" ]; }; then
+    echo "Target is not a regular file: $dst" >&2
+    exit 1
+  fi
+  if [ -f "$dst" ]; then
+    if cmp -s "$src" "$dst"; then return 0; fi
+    backup="$(mktemp "$dst.pre-assistant-config.XXXXXXXX")"
+    cat "$dst" > "$backup"
+    echo "Backed up $dst to $backup"
+  fi
+  cp "$src" "$dst"
+}
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"          # .../gemini
 REPO_ROOT="$(cd "$CONFIG_DIR/.." && pwd)"
@@ -40,10 +56,10 @@ if [ -e "$TARGET_CONTEXT" ] && [ ! -f "$TARGET_CONTEXT" ]; then
   exit 1
 fi
 if [ -f "$PERSONA_SOURCE" ]; then
-  cp "$PERSONA_SOURCE" "$TARGET_CONTEXT"
+  install_file "$PERSONA_SOURCE" "$TARGET_CONTEXT"
   PERSONA_FROM_WIZARD=1
 else
-  cp "$SOURCE_CONTEXT" "$TARGET_CONTEXT"
+  install_file "$SOURCE_CONTEXT" "$TARGET_CONTEXT"
 fi
 
 # The committed mirror ships {{PLACEHOLDERS}}, and a half-edited CLAUDE.md ships
@@ -67,7 +83,9 @@ else
 fi
 
 mkdir -p "$TARGET_COMMANDS"
-cp "$SOURCE_COMMANDS"/*.toml "$TARGET_COMMANDS/"
+for source in "$SOURCE_COMMANDS"/*.toml; do
+  install_file "$source" "$TARGET_COMMANDS/$(basename "$source")"
+done
 
 # Seed settings only on first install; never clobber a user's existing config.
 if [ -f "$TARGET_SETTINGS" ]; then

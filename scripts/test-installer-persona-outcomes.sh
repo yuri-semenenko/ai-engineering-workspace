@@ -131,4 +131,36 @@ for package in codex gemini copilot; do
   reject 'Run: bash ' "$out" "$package-standalone"
 done
 
+# Reinstall over local edits, then repeat without changes. Each edited file
+# must have one recoverable copy, including the final, filled persona.
+host="$TEST_ROOT/local edits"
+mkdir -p "$host/codex/references" "$host/codex/skills/adr" "$host/gemini/commands"
+cp -R "$SOURCE_ROOT/claude-code" "$REPO/claude-code"
+targets=(persona.md codex/AGENTS.md codex/references/persona.md codex/skills/adr/SKILL.md gemini/GEMINI.md gemini/commands/adr.toml)
+for target in "${targets[@]}"; do
+  printf 'custom %s\n' "$target" > "$host/$target"
+done
+for pass in 1 2; do
+  HOME="$host" bash "$REPO/claude-code/scripts/install.macos-linux.sh" > "$host/claude-$pass"
+  bash "$REPO/codex/scripts/install.macos-linux.sh" "$host/codex" > "$host/codex-$pass"
+  bash "$REPO/gemini/scripts/install.macos-linux.sh" "$host/gemini" > "$host/gemini-$pass"
+done
+for target in "${targets[@]}"; do
+  copies=("$host/$target".pre-assistant-config.*)
+  [ "${#copies[@]}" -eq 1 ]
+  printf 'custom %s\n' "$target" | cmp - "${copies[0]}"
+  if cmp -s "$host/$target" "${copies[0]}"; then exit 1; fi
+done
+
+# An unavailable backup destination must stop the update.
+mkdir "$host/stubs"
+printf '#!/bin/sh\nexit 1\n' > "$host/stubs/mktemp"
+chmod +x "$host/stubs/mktemp"
+printf 'keep me\n' > "$host/gemini/GEMINI.md"
+if PATH="$host/stubs:$PATH" bash "$REPO/gemini/scripts/install.macos-linux.sh" "$host/gemini"; then
+  echo 'installer continued after backup failure' >&2
+  exit 1
+fi
+grep -qx 'keep me' "$host/gemini/GEMINI.md"
+
 echo 'Installer persona outcomes pass.'

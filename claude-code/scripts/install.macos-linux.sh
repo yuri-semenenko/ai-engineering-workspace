@@ -1,6 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Keep a private sibling copy before replacing a different local file.
+install_file() {
+  local src="$1" dst="$2" backup
+  if [ -L "$dst" ] || { [ -e "$dst" ] && [ ! -f "$dst" ]; }; then
+    echo "Target is not a regular file: $dst" >&2
+    exit 1
+  fi
+  if [ -f "$dst" ]; then
+    if cmp -s "$src" "$dst"; then return 0; fi
+    backup="$(mktemp "$dst.pre-assistant-config.XXXXXXXX")"
+    cat "$dst" > "$backup"
+    echo "Backed up $dst to $backup"
+  fi
+  cp "$src" "$dst"
+}
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"          # .../claude-code
 REPO_ROOT="$(cd "$CONFIG_DIR/.." && pwd)"
@@ -36,7 +52,7 @@ fi
 # --- 3. Provision user-specific files (gitignored, live inside the symlink) ---
 # CLAUDE.md is read from ~/.claude/CLAUDE.md; the full persona.md sits at ~/.
 cp "$PERSONA_DIR/CLAUDE.md" "$CONFIG_DIR/.claude/CLAUDE.md"
-[ -f "$PERSONA_DIR/persona.md" ] && cp "$PERSONA_DIR/persona.md" "$HOME/persona.md"
+[ -f "$PERSONA_DIR/persona.md" ] && install_file "$PERSONA_DIR/persona.md" "$HOME/persona.md"
 
 # settings.json is user-owned; seed it from the example only if absent.
 if [ ! -f "$CONFIG_DIR/.claude/settings.json" ]; then

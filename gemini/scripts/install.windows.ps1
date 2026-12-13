@@ -4,6 +4,21 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+function Install-File {
+    param([string]$Source, [string]$Target)
+    if (Test-Path -LiteralPath $Target) {
+        $item = Get-Item -LiteralPath $Target -Force
+        if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "Target is not a regular file: $Target"
+        }
+        if ((Get-FileHash -LiteralPath $Source).Hash -eq (Get-FileHash -LiteralPath $Target).Hash) { return }
+        $backup = "$($item.FullName).pre-assistant-config.$([guid]::NewGuid().ToString('N'))"
+        [IO.File]::Copy($item.FullName, $backup, $false)
+        Write-Host "Backed up $Target to $backup"
+    }
+    Copy-Item -LiteralPath $Source -Destination $Target -Force
+}
+
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ConfigDir = Split-Path -Parent $ScriptDir            # ...\gemini
 $RepoRoot = Split-Path -Parent $ConfigDir
@@ -34,9 +49,9 @@ if ((Test-Path -LiteralPath $TargetContext) -and -not (Test-Path -LiteralPath $T
     throw "Persona target is not a regular file: $TargetContext"
 }
 if ($PersonaFromWizard) {
-    Copy-Item -LiteralPath $PersonaSource -Destination $TargetContext -Force
+    Install-File $PersonaSource $TargetContext
 } else {
-    Copy-Item -LiteralPath $SourceContext -Destination $TargetContext -Force
+    Install-File $SourceContext $TargetContext
 }
 
 # The committed mirror ships {{PLACEHOLDERS}}, and a half-edited CLAUDE.md ships
@@ -49,7 +64,9 @@ if (-not (Test-Path -LiteralPath $TargetContext -PathType Leaf)) {
 $PersonaUnfilled = @(Select-String -LiteralPath $TargetContext -Pattern '\{\{').Count
 
 New-Item -ItemType Directory -Force -Path $TargetCommands | Out-Null
-Copy-Item -Path (Join-Path $SourceCommands '*.toml') -Destination $TargetCommands -Force
+foreach ($entry in Get-ChildItem -LiteralPath $SourceCommands -Filter '*.toml' -File) {
+    Install-File $entry.FullName (Join-Path $TargetCommands $entry.Name)
+}
 
 # Seed settings only on first install; never clobber a user's existing config.
 if (Test-Path -LiteralPath $TargetSettings) {

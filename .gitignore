@@ -5,6 +5,7 @@
 .DS_Store
 *.log
 *.bak
+*.pre-assistant-config.*
 *.pre-claude-config.*
 *.pre-copilot-config.*
 
