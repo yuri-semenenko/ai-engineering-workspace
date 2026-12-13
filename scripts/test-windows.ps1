@@ -870,6 +870,26 @@ Add-Check 'install-claude-symlink' {
     [IO.Directory]::Delete($target)
 }
 
+Add-Check 'install-claude-refuses-link' {
+    # PowerShell half of the Bash "copy mode wrote through a linked home" case.
+    # A junction needs no privilege, so this runs on every Windows host.
+    $sb = New-RepoSandbox -Label 'claude linked home'
+    $fakeHome = Join-Path $sb.Home 'claude'
+    Initialize-Persona -HostExe $PrimaryHost -Sandbox $sb
+    $elsewhere = Join-Path $sb.Home 'linked profile'
+    New-Item -ItemType Directory -Force -Path $elsewhere, $fakeHome | Out-Null
+    $target = Join-Path $fakeHome '.claude'
+    New-Item -ItemType Junction -Path $target -Target $elsewhere | Out-Null
+    try {
+        $r = Invoke-Ps1 -HostExe $PrimaryHost -Script (Join-Path $sb.Repo 'claude-code\scripts\install.windows.ps1') -HomeDir $fakeHome
+        Assert-That ($r.ExitCode -ne 0) 'copy mode wrote through a linked home'
+        Assert-That ($r.Output -match 'Existing link') "unexpected refusal: $($r.Output)"
+        Assert-That (@(Get-ChildItem -LiteralPath $elsewhere -Force).Count -eq 0) 'copy mode wrote into the link target'
+    } finally {
+        [IO.Directory]::Delete($target)
+    }
+}
+
 Add-Check 'install-claude-first-run' {
     # No persona yet: the installer must drive the wizard to completion instead
     # of stalling on a prompt. Untested on the Linux side, where CI always has

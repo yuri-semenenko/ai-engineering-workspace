@@ -8,7 +8,7 @@ function Install-File {
     param([string]$Source, [string]$Target)
     if (Test-Path -LiteralPath $Target) {
         $item = Get-Item -LiteralPath $Target -Force
-        if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        if ($item.PSIsContainer -or ($item.LinkType -in @('SymbolicLink', 'Junction'))) {
             throw "Target is not a regular file: $Target"
         }
         if ((Get-FileHash -LiteralPath $Source).Hash -eq (Get-FileHash -LiteralPath $Target).Hash) { return }
@@ -42,13 +42,13 @@ if (-not (Test-Path -LiteralPath $SourceAgents)) {
 
 function Install-Tree {
     param([string]$Source, [string]$Target)
-    if ((Test-Path -LiteralPath $Target) -and ((Get-Item -LiteralPath $Target -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+    if ((Test-Path -LiteralPath $Target) -and ((Get-Item -LiteralPath $Target -Force).LinkType -in @('SymbolicLink', 'Junction'))) {
         throw "Refusing linked directory: $Target"
     }
     New-Item -ItemType Directory -Force -Path $Target | Out-Null
     foreach ($entry in Get-ChildItem -LiteralPath $Source) {
         $dst = Join-Path $Target $entry.Name
-        if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Refusing linked source: $entry" }
+        if ($entry.LinkType -in @('SymbolicLink', 'Junction')) { throw "Refusing linked source: $entry" }
         if ($entry.PSIsContainer) {
             Install-Tree $entry.FullName $dst
         } elseif ($entry.FullName -ne (Join-Path $SourceReferences 'persona.md')) {

@@ -9,7 +9,7 @@ function Install-File {
     param([string]$Source, [string]$Target)
     if (Test-Path -LiteralPath $Target) {
         $item = Get-Item -LiteralPath $Target -Force
-        if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        if ($item.PSIsContainer -or ($item.LinkType -in @('SymbolicLink', 'Junction'))) {
             throw "Target is not a regular file: $Target"
         }
         if ((Get-FileHash -LiteralPath $Source).Hash -eq (Get-FileHash -LiteralPath $Target).Hash) { return }
@@ -27,7 +27,7 @@ $PersonaDir = Join-Path $RepoRoot 'persona'
 $SourceClaude = Join-Path $ConfigDir '.claude'
 $TargetClaude = Join-Path $HOME '.claude'
 
-function Test-IsReparsePoint {
+function Test-IsLink {
     param([string]$Path)
 
     if (-not (Test-Path -LiteralPath $Path)) {
@@ -35,10 +35,10 @@ function Test-IsReparsePoint {
     }
 
     $item = Get-Item -LiteralPath $Path -Force
-    return [bool]($item.Attributes -band [IO.FileAttributes]::ReparsePoint)
+    return [bool]($item.LinkType -in @('SymbolicLink', 'Junction'))
 }
 
-if ($Mode -eq 'Copy' -and (Test-IsReparsePoint $TargetClaude)) {
+if ($Mode -eq 'Copy' -and (Test-IsLink $TargetClaude)) {
     throw 'Existing link. Follow the migration steps in claude-code/README.md.'
 }
 if ($Mode -eq 'Symlink' -and (Test-Path -LiteralPath $TargetClaude)) {
@@ -73,7 +73,7 @@ if ($Mode -eq 'Symlink') {
     foreach ($name in 'agents', 'hooks', 'memory-seed.example', 'skills') {
         $src = Join-Path $SourceClaude $name
         $dst = Join-Path $TargetClaude $name
-        if ((Test-IsReparsePoint $src) -or (Test-IsReparsePoint $dst)) { throw "Refusing linked directory: $name" }
+        if ((Test-IsLink $src) -or (Test-IsLink $dst)) { throw "Refusing linked directory: $name" }
         New-Item -ItemType Directory -Force -Path $dst | Out-Null
         $dirs = if ($name -eq 'skills') {
             Get-ChildItem -LiteralPath $src -Directory | Where-Object { $_.Name -ne 'synced' }
@@ -81,10 +81,10 @@ if ($Mode -eq 'Symlink') {
         $pattern = if ($name -eq 'hooks') { '*.sh' } else { '*.md' }
         foreach ($dir in $dirs) {
             $dest = if ($name -eq 'skills') { Join-Path $dst $dir.Name } else { $dst }
-            if ((Test-IsReparsePoint $dir.FullName) -or (Test-IsReparsePoint $dest)) { throw "Refusing linked directory: $dest" }
+            if ((Test-IsLink $dir.FullName) -or (Test-IsLink $dest)) { throw "Refusing linked directory: $dest" }
             New-Item -ItemType Directory -Force -Path $dest | Out-Null
             foreach ($file in Get-ChildItem -LiteralPath $dir.FullName -File -Filter $pattern) {
-                if (Test-IsReparsePoint $file.FullName) { throw "Refusing linked asset: $file" }
+                if (Test-IsLink $file.FullName) { throw "Refusing linked asset: $file" }
                 Install-File $file.FullName (Join-Path $dest $file.Name)
             }
         }

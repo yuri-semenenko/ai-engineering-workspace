@@ -8,7 +8,7 @@ function Install-File {
     param([string]$Source, [string]$Target)
     if (Test-Path -LiteralPath $Target) {
         $item = Get-Item -LiteralPath $Target -Force
-        if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        if ($item.PSIsContainer -or ($item.LinkType -in @('SymbolicLink', 'Junction'))) {
             throw "Target is not a regular file: $Target"
         }
         if ((Get-FileHash -LiteralPath $Source).Hash -eq (Get-FileHash -LiteralPath $Target).Hash) { return }
