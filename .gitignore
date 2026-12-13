@@ -3,6 +3,7 @@
 # user's own filled-in persona never slip in by accident.
 
 .DS_Store
+.repo-evidence/
 *.log
 *.bak
 *.pre-assistant-config.*
