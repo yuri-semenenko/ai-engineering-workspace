@@ -71,8 +71,11 @@ foreach ($entry in Get-ChildItem -LiteralPath $SourceCommands -Filter '*.toml' -
 # Seed settings only on first install; never clobber a user's existing config.
 if (Test-Path -LiteralPath $TargetSettings) {
     Write-Host "Left existing settings untouched: $TargetSettings"
+    if ((Get-FileHash -LiteralPath $SourceSettings).Hash -ne (Get-FileHash -LiteralPath $TargetSettings).Hash) {
+        Write-Host 'Review settings: existing settings.json differs from the example. Compare tools and hooks before use.'
+    }
 } else {
-    Copy-Item -LiteralPath $SourceSettings -Destination $TargetSettings -Force
+    Install-File $SourceSettings $TargetSettings
     Write-Host "Seeded settings: $TargetSettings"
 }
 

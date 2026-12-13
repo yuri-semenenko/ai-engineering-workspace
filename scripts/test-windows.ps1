@@ -806,7 +806,9 @@ foreach ($hostExe in $Hosts) {
         # Re-running must not clobber a user's edited settings.
         $marker = '{ "sentinel": true }'
         Set-Content -LiteralPath (Join-Path $geminiHome 'settings.json') -Value $marker -NoNewline
-        Assert-Ps1Succeeded (Invoke-Ps1 -HostExe $HostExe -Script $installer -ScriptArgs @('-GeminiHome', $geminiHome) -HomeDir $fakeHome) 'gemini install (re-run)'
+        $again = Invoke-Ps1 -HostExe $HostExe -Script $installer -ScriptArgs @('-GeminiHome', $geminiHome) -HomeDir $fakeHome
+        Assert-Ps1Succeeded $again 'gemini install (re-run)'
+        Assert-That ($again.Output -match 'Review settings') 'missing Gemini settings reminder'
         $kept = (Get-Content -LiteralPath (Join-Path $geminiHome 'settings.json') -Raw).Trim()
         Assert-That ($kept -eq $marker) 'a second run overwrote existing settings.json'
     }
@@ -834,7 +836,9 @@ Add-Check 'install-claude-rerun' {
             Set-Content -LiteralPath $settings -Value '{}' -NoNewline
             Set-Content -LiteralPath $installedProfile -Value 'local edit' -NoNewline
         }
-        Assert-Ps1Succeeded (Invoke-Ps1 -HostExe $PrimaryHost -Script $installer -HomeDir $fakeHome) "install pass $pass"
+        $again = Invoke-Ps1 -HostExe $PrimaryHost -Script $installer -HomeDir $fakeHome
+        Assert-Ps1Succeeded $again "install pass $pass"
+        if ($pass -gt 1) { Assert-That ($again.Output -match 'Review settings') 'missing Claude settings reminder' }
     }
 
     Assert-FileExists (Join-Path $fakeHome '.claude\CLAUDE.md') 'reinstalled CLAUDE.md'

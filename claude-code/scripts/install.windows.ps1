@@ -100,6 +100,8 @@ $settings = Join-Path $TargetClaude 'settings.json'
 if (-not (Test-Path -LiteralPath $settings)) {
     Install-File (Join-Path $SourceClaude 'settings.example.json') $settings
     Write-Host 'Seeded settings.json from settings.example.json.'
+} elseif ((Get-FileHash -LiteralPath (Join-Path $SourceClaude 'settings.example.json')).Hash -ne (Get-FileHash -LiteralPath $settings).Hash) {
+    Write-Host 'Review settings: existing settings.json differs from the example. Compare permissions and hooks before use.'
 }
 
 Write-Host "Claude config installed in $Mode mode."

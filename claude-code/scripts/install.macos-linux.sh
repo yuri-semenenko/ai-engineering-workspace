@@ -82,6 +82,8 @@ fi
 if [ ! -e "$TARGET_DIR/settings.json" ]; then
   install_file "$source_dir/settings.example.json" "$TARGET_DIR/settings.json"
   echo "Seeded settings.json from settings.example.json."
+elif ! cmp -s "$source_dir/settings.example.json" "$TARGET_DIR/settings.json"; then
+  echo "Review settings: existing settings.json differs from the example. Compare permissions and hooks before use."
 fi
 
 echo "Claude config installed."

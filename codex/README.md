@@ -31,6 +31,11 @@ powershell -NoProfile -File .\scripts\install.windows.ps1
 
 The installer copies `references/`, `skills/`, and `AGENTS.md` into `$CODEX_HOME`. If you generated a filled persona (`scripts/create-persona.sh`), it installs that over the template mirror; otherwise it falls back to the committed mirror so a standalone `codex/` copy still works. Either way the summary closes with a `Persona:` line naming the source it used, and reports `TEMPLATE ONLY` or `INCOMPLETE` when what landed still holds `{{PLACEHOLDERS}}`.
 
+When a shipped file differs from an existing file, the installer saves a
+sibling backup with a `.pre-assistant-config.` suffix and a unique identifier.
+Review your local `AGENTS.md` changes before restarting Codex. Copy the
+reported backup over its original path to restore that file.
+
 ### Upgrading renamed skills
 
 The installer copies skills but deliberately does not prune `$CODEX_HOME/skills/`:

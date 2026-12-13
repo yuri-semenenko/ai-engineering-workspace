@@ -148,6 +148,7 @@ done
 for pass in 1 2; do
   if [ "$pass" -eq 2 ]; then
     printf '{}\n' > "$host/.claude/settings.json"
+    printf '{}\n' > "$host/gemini/settings.json"
   fi
   HOME="$host" bash "$REPO/claude-code/scripts/install.macos-linux.sh" > "$host/claude-$pass"
   bash "$REPO/codex/scripts/install.macos-linux.sh" "$host/codex" > "$host/codex-$pass"
@@ -165,6 +166,10 @@ done
 [ ! -e "$REPO/claude-code/.claude/settings.json" ]
 [ ! -e "$host/.claude/history.jsonl" ]
 grep -qx '{}' "$host/.claude/settings.json"
+grep -qx '{}' "$host/gemini/settings.json"
+for package in claude gemini; do
+  grep -q 'Review settings' "$host/$package-2"
+done
 printf 'source edit\n' > "$REPO/claude-code/.claude/statusline.sh"
 if grep -qx 'source edit' "$host/.claude/statusline.sh"; then exit 1; fi
 

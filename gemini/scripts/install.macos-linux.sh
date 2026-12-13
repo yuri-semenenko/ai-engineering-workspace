@@ -90,8 +90,11 @@ done
 # Seed settings only on first install; never clobber a user's existing config.
 if [ -f "$TARGET_SETTINGS" ]; then
   echo "Left existing settings untouched: $TARGET_SETTINGS"
+  if ! cmp -s "$SOURCE_SETTINGS" "$TARGET_SETTINGS"; then
+    echo "Review settings: existing settings.json differs from the example. Compare tools and hooks before use."
+  fi
 else
-  cp "$SOURCE_SETTINGS" "$TARGET_SETTINGS"
+  install_file "$SOURCE_SETTINGS" "$TARGET_SETTINGS"
   echo "Seeded settings: $TARGET_SETTINGS"
 fi
 
