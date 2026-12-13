@@ -39,6 +39,10 @@ the location of a sibling backup with a `.pre-assistant-config.` suffix and a
 unique identifier. Restore a file by copying its backup over the named target
 while the client is closed.
 
+Copy mode adds and updates files but never removes them. When a release
+drops or renames a skill, agent or hook, delete the old copy from `~/.claude`
+yourself, or it stays active.
+
 ### Migrating a linked installation
 
 1. Close Claude Code. Check where `~/.claude` points and make a private
