@@ -15,7 +15,6 @@
       "Bash(git branch --show-current)",
       "Bash(git branch -a)",
       "Bash(git remote -v)",
-      "Bash(git remote show:*)",
       "Bash(git blame:*)",
       "Bash(git rev-parse:*)",
       "Bash(git ls-files:*)",
